@@ -1,0 +1,47 @@
+# Vibe Mode
+
+> Pick where you are — a metro, a train, an office, a cab, a hostel-ish house — and the whole site becomes that place: colours, picture, quotes and a YouTube playlist that goes with it. Music only; no video is shown. https://vibe-mode.pages.dev
+
+## Open a mode or playlist directly (no sign-in)
+
+Links work for anyone: `https://vibe-mode.pages.dev/?mode=<mode>&playlist=<playlist>`.
+
+Modes, with their playlists:
+
+- `judaad-house` — Judaad House (also `house`, `home`): `judaad-night` Judaad House Nights, `judaad-chai` Chai + Engineering
+- `metro` — Metro Mode (also `subway`): `metro-vibes` Metro Vibes, `metro-rush` Rush Hour Escape
+- `indian-train` — Indian Train (also `train`, `railway`): `train-window` Window Seat, `train-night` Upper Berth, Lights Off
+- `cab-wala` — Cab Wala (also `cab`, `taxi`, `ride`): `cab-night` Backseat at 1AM, `cab-rain` Rain on the Window
+- `office` — Office Mode (also `work`, `desk`): `office-focus` Deep Work, `office-lunch` Post-Lunch Recovery
+- `radio-wala` — Radio Wala (also `radio`, `fm`): `radio-retro` Purane Gaane, `radio-latenight` Late Night Farmaish
+- `gadi-wala` — Gadi Wala (also `car`, `roadtrip`): `gadi-hits` Sabke Favourite, `gadi-highway` Highway Pe Full Volume
+- `college` — College Wala (also `campus`): `college-vibes` Backbench Playlist, `college-canteen` Canteen Wali Table
+
+Keyboard, on the page: Space play/pause · ← → previous/next · M mute · 1–9 jump to a mode · Ctrl/⌘+K mode picker · C customize · ? all shortcuts.
+
+## Control it from an AI assistant (MCP)
+
+Vibe Mode is a remote MCP server (Streamable HTTP, JSON responses):
+
+- Server URL: `https://vibe-mode.pages.dev/mcp`
+- Auth: OAuth 2.1 with PKCE (S256) and dynamic client registration. Metadata: `https://vibe-mode.pages.dev/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`. The person signs in with Google and approves the app once.
+- Claude: Settings → Connectors → Add custom connector → paste the URL. ChatGPT: Settings → Apps & Connectors → Create → paste the URL, auth OAuth.
+
+Tools, for the signed-in person:
+
+- `get_my_vibe` — their modes, playlists and preferences. Call it first.
+- `update_mode`, `add_mode`, `remove_mode`, `restore_mode` — edit names, colours, words, pictures; add, hide or bring back modes.
+- `add_playlist`, `update_playlist` — add, rename, relink or remove playlists (YouTube playlist or video links).
+- `set_preferences` — motion, ambient effects, clock, status readouts, quotes.
+- `player_status`, `control_player` — what is playing; play, pause, next, previous, mute, unmute, set_volume, switch_mode, select_playlist. Works on a tab where the person switched on "Let AI control this tab" (Account panel).
+
+Edits reach the person's open tab when they come back to it or reload.
+
+## Rules
+
+- Without Google sign-in the site plays and customises in one browser only and sends nothing to the server. Cloud save, every device, and AI control need sign-in.
+- An assistant's token works only at /mcp. It cannot read or delete the account through the site's API, or sign devices out.
+
+## More
+
+- [Privacy](https://vibe-mode.pages.dev/privacy)

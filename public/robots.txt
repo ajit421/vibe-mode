@@ -1,2 +1,32 @@
+# Vibe Mode — every crawler and AI tool is welcome to read the site.
+# How an AI assistant can use and control Vibe Mode: /llms.txt
+#
+# Only the parts that aren't pages are left out: the JSON API, the owner's
+# admin page and the sign-in step for AI apps. AI assistants control the site
+# through the MCP server at /mcp (see /llms.txt), not by crawling.
+
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /authorize
+
+# AI crawlers, named so it is plain they are allowed.
+User-agent: GPTBot
+User-agent: ChatGPT-User
+User-agent: OAI-SearchBot
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: anthropic-ai
+User-agent: Google-Extended
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Applebot-Extended
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: meta-externalagent
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /authorize
