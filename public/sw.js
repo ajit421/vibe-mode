@@ -16,7 +16,7 @@
  * Kill switch: if this ever misbehaves in the wild, deploy a sw.js whose
  * activate handler calls `self.registration.unregister()`.
  */
-const VERSION = 'v1';
+const VERSION = 'v2'; // v2: new music-note logo (favicon and app icons)
 const SHELL = `vibe-shell-${VERSION}`;
 const ASSETS = `vibe-assets-${VERSION}`;
 const FILES = `vibe-files-${VERSION}`;

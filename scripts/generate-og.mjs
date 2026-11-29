@@ -197,37 +197,74 @@ for (const [label, color] of MODES) {
   chipX += w + 12;
 }
 
-// Pin + play mark on the right.
-const PIN_X = 960;
-const PIN_Y = 250;
-for (let y = -150; y <= 210; y++) {
-  for (let x = -150; x <= 150; x++) {
-    const d = Math.hypot(x, y);
-    let inside = false;
-    if (y <= 30) {
-      inside = d <= 140;
-    } else {
-      // Tapering tail down to the point.
-      const halfWidth = 140 * (1 - (y - 30) / 190) ** 0.72;
-      inside = Math.abs(x) <= halfWidth;
+// The app icon on the right: public/favicon.svg drawn again at 6× — a dark
+// tile, a coral glow, a beamed pair of notes and two sound waves. Same
+// geometry as the SVG (its 64-unit grid), sampled 4× per pixel for smooth edges.
+const ICON = 6; // pixels per SVG unit
+const ICON_X = 768; // tile's top-left
+const ICON_Y = 98;
+roundRect(ICON_X, ICON_Y, 64 * ICON, 64 * ICON, 15 * ICON, '#0c0a09', 1);
+glow(ICON_X + 32 * ICON, ICON_Y + 32 * ICON, 27 * ICON, '#f2545b', 0.3);
+
+const COS = Math.cos((22 * Math.PI) / 180);
+const SIN = Math.sin((22 * Math.PI) / 180);
+/** Inside one of the note heads: an ellipse turned -22°. */
+const inHead = (x, y, cx, cy) => {
+  const dx = x - cx;
+  const dy = y - cy;
+  const u = dx * COS - dy * SIN;
+  const v = dx * SIN + dy * COS;
+  return (u / 7.6) ** 2 + (v / 5.6) ** 2 <= 1;
+};
+/** Inside the note, in the SVG's group coordinates. */
+const inNote = (x, y) => {
+  if (x >= 25 && x <= 29.2 && y >= 19 && y <= 46) return true; // stems
+  if (x >= 44.6 && x <= 48.8 && y >= 13.5 && y <= 40.5) return true;
+  if (x >= 25 && x <= 48.8) {
+    const top = 17.6 - ((x - 25) * 6.6) / 23.8; // the slanted beam
+    if (y >= top && y <= top + 7.6) return true;
+  }
+  return inHead(x, y, 20.6, 46.2) || inHead(x, y, 40.2, 40.7);
+};
+/** On one of the two sound waves (arcs right of their chord), with its opacity. */
+const onWave = (x, y) => {
+  const d = Math.hypot(x - 48.73, y - 26.5);
+  const cap = (ex, ey) => Math.hypot(x - ex, y - ey) <= 1.1; // round line caps, as in the SVG
+  if ((x >= 53.2 && Math.abs(d - 6) <= 1.1) || cap(53.2, 22.5) || cap(53.2, 30.5)) return 0.9;
+  if ((x >= 56.8 && Math.abs(d - 10.5) <= 1.1) || cap(56.8, 19.8) || cap(56.8, 33.2)) return 0.5;
+  return 0;
+};
+const STOPS = [
+  [0, [245, 165, 36]],
+  [0.5, [242, 84, 91]],
+  [1, [56, 189, 248]],
+];
+/** The gradient along (12,52) → (50,10), as in the SVG. */
+const noteColour = (x, y) => {
+  const t = Math.min(1, Math.max(0, ((x - 12) * 38 + (y - 52) * -42) / (38 * 38 + 42 * 42)));
+  const [[t0, c0], [t1, c1]] = t <= 0.5 ? [STOPS[0], STOPS[1]] : [STOPS[1], STOPS[2]];
+  const k = (t - t0) / (t1 - t0);
+  return c0.map((c, i) => Math.round(c + (c1[i] - c) * k));
+};
+for (let py = ICON_Y; py < ICON_Y + 64 * ICON; py++) {
+  for (let pxl = ICON_X; pxl < ICON_X + 64 * ICON; pxl++) {
+    let note = 0;
+    let wave = 0;
+    for (const [sx, sy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+      // Back to SVG units, then into the group (translate(-2.5 1)).
+      const x = (pxl + sx - ICON_X) / ICON + 2.5;
+      const y = (py + sy - ICON_Y) / ICON - 1;
+      if (inNote(x, y)) note += 0.25;
+      else wave += onWave(x, y) / 4;
     }
-    if (!inside) continue;
-    const t = Math.min(1, Math.max(0, (x + 150) / 300 * 0.6 + (y + 150) / 360 * 0.4));
-    const r = Math.round(245 + t * (56 - 245));
-    const g = Math.round(165 + t * (189 - 165));
-    const b = Math.round(36 + t * (248 - 36));
-    px(PIN_X + x, PIN_Y + y, r, g, b, 0.95);
+    const x = (pxl + 0.5 - ICON_X) / ICON + 2.5;
+    const y = (py + 0.5 - ICON_Y) / ICON - 1;
+    if (note) {
+      const [r, g, b] = noteColour(x, y);
+      px(pxl, py, r, g, b, note);
+    }
+    if (wave) px(pxl, py, 56, 189, 248, wave);
   }
-}
-// Hollow it out and drop in a play triangle.
-for (let y = -90; y <= 90; y++) {
-  for (let x = -90; x <= 90; x++) {
-    if (Math.hypot(x, y) <= 84) px(PIN_X + x, PIN_Y + y, 12, 10, 9, 0.97);
-  }
-}
-for (let y = -52; y <= 52; y++) {
-  const w = Math.round(84 * (1 - Math.abs(y) / 52));
-  for (let x = 0; x < w; x++) px(PIN_X - 28 + x, PIN_Y + y, 250, 250, 249, 1);
 }
 
 // ── Encode ──────────────────────────────────────────────────────────────────
