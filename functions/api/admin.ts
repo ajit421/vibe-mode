@@ -24,7 +24,7 @@ import { verifyGoogle } from '../../server/google';
 const DAY_MS = 86_400_000;
 /** A tab counts as listening if it polled this recently (it polls every 4 s); as in server/mcp.ts. */
 const LISTENING_MS = 45_000;
-/** An anonymous listener counts if it pinged this recently (it pings every 60 s; background tabs can run late). */
+/** A listening tab counts if it pinged this recently (it pings every 60 s; background tabs can run late). */
 const PLAYING_MS = 150_000;
 const PAGE = 50;
 /** Breakdowns of visits cover this many days, today included. */

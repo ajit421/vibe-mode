@@ -41,7 +41,6 @@ export const college: VibeTheme = {
 
   hero: {
     kicker: 'SEMESTER 5 · LAST BENCH · 4TH PERIOD',
-    title: 'COLLEGE WALA',
   },
 
   playlists: playlistsFor('college'),

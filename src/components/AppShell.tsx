@@ -56,8 +56,7 @@ const CustomizePanel = lazy(() =>
 // nothing left for them to talk to now that the background is a picture.
 
 export function AppShell() {
-  const { themes, theme, hasEntered, enter, selectorOpen, setSelectorOpen, motionEnabled } =
-    useVibe();
+  const { themes, hasEntered, enter, selectorOpen, setSelectorOpen, motionEnabled } = useVibe();
   const player = usePlayer();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -80,12 +79,6 @@ export function AppShell() {
       '?': () => setShortcutsOpen((open) => !open),
       c: () => setCustomizeOpen(true),
       'mod+k': () => setSelectorOpen(!selectorOpen),
-      escape: () => {
-        setSettingsOpen(false);
-        setShortcutsOpen(false);
-        setCustomizeOpen(false);
-        setSelectorOpen(false);
-      },
     };
 
     themes.slice(0, 9).forEach((item, index) => {
@@ -95,15 +88,8 @@ export function AppShell() {
     return map;
   }, [themes, enter, player, selectorOpen, setSelectorOpen]);
 
-  // Modals do their own Escape handling and focus trapping.
+  // Off while any panel is open: each is a native <dialog>, which handles Escape itself.
   useKeyboardShortcuts(shortcuts, !anyOverlayOpen);
-
-  // Entering or switching a world must start at the top — otherwise a scroll
-  // position left over from the mode picker hides the new hero behind the bar.
-  useEffect(() => {
-    if (!hasEntered) return;
-    window.scrollTo({ top: 0, behavior: 'auto' });
-  }, [hasEntered, theme.id]);
 
   return (
     // `reducedMotion="always"` makes Motion skip transform animations while
@@ -111,7 +97,7 @@ export function AppShell() {
     <MotionConfig reducedMotion={motionEnabled ? 'never' : 'always'}>
       {/* Takes player commands from an AI assistant, only when switched on. */}
       <RemoteControl />
-      {/* Anonymous "now playing" count for the owner; see the note in Settings. */}
+      {/* Usage counts for the owner, signed-in visitors only; see the note in Settings. */}
       <Analytics />
       {/* The whole app is one non-scrolling screen: the shell owns the viewport
           height and every child fits inside it rather than extending the page. */}

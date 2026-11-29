@@ -208,7 +208,7 @@ export async function retireCallerKey(env: Env, request: Request): Promise<void>
 
 /**
  * Deletes a profile and everything that belongs to it, in one transaction.
- * Its visits stay only as anonymous counts. Shared by "Delete my cloud copy"
+ * Its visits stay only as unlinked daily totals. Shared by "Delete my cloud copy"
  * (functions/api/profile.ts) and the orphan cleanup above, so both remove the
  * same things.
  */

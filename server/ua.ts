@@ -2,7 +2,7 @@
  * Which browser, system and kind of device a request comes from — coarse
  * buckets for the owner's admin page, worked out here from the User-Agent
  * header so the browser sends nothing for it. The header itself is never
- * stored: only these buckets, and only as anonymous counts.
+ * stored: only these buckets.
  *
  * Hand-written on purpose: the usual library (ua-parser-js v2) is AGPL. A
  * handful of patterns covers the browsers people actually use; the rest

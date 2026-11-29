@@ -41,7 +41,6 @@ export const radioWala: VibeTheme = {
 
   hero: {
     kicker: '98.3 FM · AAPKA APNA STATION',
-    title: 'RADIO WALA',
   },
 
   playlists: playlistsFor('radio-wala'),

@@ -738,7 +738,7 @@ export function VibeProvider({ children }: { children: ReactNode }) {
   /* ── Paint the theme onto <html> so CSS variables drive the whole UI ───── */
   useEffect(() => {
     const root = document.documentElement;
-    const { colors, typography, background } = theme;
+    const { colors, typography } = theme;
 
     root.style.setProperty('--c-primary', colors.primary);
     root.style.setProperty('--c-secondary', colors.secondary);
@@ -756,8 +756,6 @@ export function VibeProvider({ children }: { children: ReactNode }) {
     if (typography?.mono) root.style.setProperty('--f-mono', typography.mono);
     root.style.setProperty('--f-heading-tracking', typography?.headingTracking ?? '-0.01em');
 
-    root.style.setProperty('--vibe-bg', background.gradient ?? colors.background);
-    root.style.setProperty('--vibe-bg-overlay', background.overlay ?? 'none');
 
     root.dataset.theme = theme.id;
 

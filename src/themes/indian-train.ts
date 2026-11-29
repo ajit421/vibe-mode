@@ -41,7 +41,6 @@ export const indianTrain: VibeTheme = {
 
   hero: {
     kicker: 'INDIAN RAILWAYS · 12951 · PLATFORM 07',
-    title: 'WINDOW SEAT',
   },
 
   playlists: playlistsFor('indian-train'),

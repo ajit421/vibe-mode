@@ -65,7 +65,6 @@ export interface VibeBackground {
 export interface VibeHero {
   /** The mode's status line, shown under its name in the top bar. */
   kicker: string;
-  title: string;
   /**
    * There is no `visual` here any more. The background is a picture set per
    * mode in the D1 `defaults` table — see `src/themes/backgrounds.ts`.

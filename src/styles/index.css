@@ -46,9 +46,6 @@
   --f-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
   --f-heading-tracking: -0.02em;
 
-  --vibe-bg: linear-gradient(168deg, #16100c 0%, #0c0a09 55%, #0a0908 100%);
-  --vibe-bg-overlay: none;
-
   /* Height reserved at the bottom for the player bar. */
   --player-height: 92px;
 
@@ -348,12 +345,6 @@
 @keyframes vm-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-@keyframes vm-dash {
-  to {
-    stroke-dashoffset: var(--vm-dash-to, -240);
   }
 }
 

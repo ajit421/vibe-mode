@@ -208,7 +208,7 @@ export function MusicPlayer({ onOpenSettings, onOpenCustomize }: MusicPlayerProp
 
                 <div>
                   <p className="vm-label mb-2 text-muted">Playlists in this mode</p>
-                  <PlaylistChips variant="hero" />
+                  <PlaylistChips />
                 </div>
 
                 <div>

@@ -3,17 +3,12 @@ import { useVibe } from '@/state/vibe-context';
 import { resolvePlaylistSource } from '@/music/resolve';
 import { cn } from '@/utils/cn';
 
-interface PlaylistChipsProps {
-  /** `bar` is the compact row inside the expanded player. */
-  variant?: 'hero' | 'bar';
-}
-
 /**
  * Switches between the playlists a mode offers. Playlists that have no
  * YouTube ID yet are still shown — greyed, with a warning — rather than
  * hidden, so it is obvious what is left to configure.
  */
-export function PlaylistChips({ variant = 'hero' }: PlaylistChipsProps) {
+export function PlaylistChips() {
   const { theme, playlists, playlistId, selectPlaylist, playlistOverrides, isCustomPlaylist } =
     useVibe();
 
@@ -27,7 +22,7 @@ export function PlaylistChips({ variant = 'hero' }: PlaylistChipsProps) {
 
   return (
     <div
-      className={cn('flex flex-wrap gap-2', variant === 'bar' && 'gap-1.5')}
+      className="flex flex-wrap gap-2"
       role="group"
       aria-label={`Playlists for ${theme.name}`}
     >
@@ -64,7 +59,7 @@ export function PlaylistChips({ variant = 'hero' }: PlaylistChipsProps) {
               'group pointer-events-auto inline-flex items-center gap-2 rounded-full border transition-all duration-200',
               // Press feedback, matching the scene hotspots and the mode cards.
               'active:scale-[0.96]',
-              variant === 'hero' ? 'px-3.5 py-2 text-sm' : 'px-3 py-1.5 text-xs',
+              'px-3.5 py-2 text-sm',
               selected
                 ? 'border-primary/60 bg-primary/14 text-ink shadow-sm shadow-glow/20'
                 : 'border-line text-muted hover:border-primary/40 hover:text-ink',
@@ -78,7 +73,7 @@ export function PlaylistChips({ variant = 'hero' }: PlaylistChipsProps) {
               <TriangleAlert className="size-3.5 shrink-0 text-primary/70" />
             )}
             <span className="font-medium">{playlist.name}</span>
-            {playlist.mood && variant === 'hero' && (
+            {playlist.mood && (
               <span className="vm-label rounded-full bg-ink/8 px-1.5 py-0.5 text-[0.6rem] text-muted">
                 {playlist.mood}
               </span>

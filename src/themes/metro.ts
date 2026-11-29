@@ -41,7 +41,6 @@ export const metro: VibeTheme = {
 
   hero: {
     kicker: 'NEXT STATION: VIBE',
-    title: 'METRO MODE',
   },
 
   playlists: playlistsFor('metro'),

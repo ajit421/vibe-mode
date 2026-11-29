@@ -41,7 +41,6 @@ export const office: VibeTheme = {
 
   hero: {
     kicker: 'STATUS: WORKING · DO NOT DISTURB',
-    title: 'OFFICE MODE',
   },
 
   playlists: playlistsFor('office'),

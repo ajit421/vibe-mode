@@ -41,7 +41,6 @@ export const judaadHouse: VibeTheme = {
 
   hero: {
     kicker: '3 ENGINEERS · 1 HOUSE · 0 PROPER SOLUTIONS',
-    title: 'JUDAAD HOUSE',
   },
 
   playlists: playlistsFor('judaad-house'),

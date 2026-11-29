@@ -159,7 +159,7 @@ export function SettingsPanel({ open, onClose, onOpenCustomize }: SettingsPanelP
 
         <section className="flex flex-col gap-3 border-t border-line/60 pt-5">
           <h3 className="vm-label text-primary">Playlist for {theme.name}</h3>
-          <PlaylistChips variant="hero" />
+          <PlaylistChips />
           {/* Adding, renaming, relinking and removing playlists all live in
               Customize now. This panel used to have its own add form and a
               separate "play your own playlist" field — three ways to change a
