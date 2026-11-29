@@ -27,7 +27,7 @@ interface Stored {
   data: Record<string, unknown>;
   uploads: Record<string, string>;
   version: number;
-  /** Signed in with Google; null = a cloud copy from before Google (403 on cloud features). */
+  /** Signed in with Google; null = a profile with no Google account (401 on cloud features). */
   account: { email: string; name: string; picture: null } | null;
 }
 let server: {
@@ -47,8 +47,8 @@ const freshKey = () => `${'F'.repeat(40)}${String((minted += 1)).padStart(3, '0'
 
 /**
  * An in-memory stand-in for functions/api/ with the same rules: cloud features
- * need a profile signed in with Google; Google sign-in makes, links or opens
- * one (functions/api/google.ts). The real rules are tested in server/api.test.ts.
+ * need a profile signed in with Google; Google sign-in makes or opens one
+ * (functions/api/google.ts). The real rules are tested in server/api.test.ts.
  */
 function fakeApi() {
   server = { profiles: new Map(), accounts: new Map(), calls: [], queued: [], reported: [] };
@@ -60,12 +60,7 @@ function fakeApi() {
       server.calls.push(`${method} ${url.pathname}`);
       const key = new Headers(init.headers).get('Authorization')?.slice(7) ?? '';
       const found = server.profiles.get(key);
-      const gate = () =>
-        !found
-          ? Response.json({ error: 'Unknown key.' }, { status: 401 })
-          : !found.account
-            ? Response.json({ error: 'Sign in with Google.', google: true }, { status: 403 })
-            : null;
+      const gate = () => (!found?.account ? Response.json({ error: 'Unknown key.' }, { status: 401 }) : null);
       if (url.pathname === '/api/config') return Response.json({ playlists: {}, images: {}, posters: {} });
       if (url.pathname === '/api/google' && method === 'GET') {
         return Response.json({ clientId: 'test-client', account: found?.account ?? null });
@@ -80,11 +75,6 @@ function fakeApi() {
           server.profiles.set(next, existing);
           server.profiles.delete(key);
           return Response.json({ key: next, account });
-        }
-        if (found && !found.account) {
-          found.account = account;
-          server.accounts.set(credential, found);
-          return Response.json({ linked: true, account }, { status: 201 });
         }
         const made: Stored = { data: data ?? {}, uploads: {}, version: 1, account };
         const next = freshKey();
@@ -159,7 +149,7 @@ const mountProviders = () =>
 /** Lets fetches resolve and timers run, inside act so effects flush. */
 const settle = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const stored = <T,>(key: string): T => JSON.parse(localStorage.getItem(key) ?? 'null');
-const record = () => stored<{ key: string | null; off: boolean }>(SYNC_STORAGE_KEY);
+const record = () => stored<{ key: string | null }>(SYNC_STORAGE_KEY);
 
 // happy-dom's Web Animations reject when a toast unmounts mid-fade, which
 // real browsers' don't surface; without it, motion animates in plain JS.
@@ -296,34 +286,29 @@ describe('cloud save — a signed-in (Google) feature', () => {
     expect(ctx.sync!.account).toMatchObject({ email: 'asha@gmail.com' });
   });
 
-  it('a cloud copy from before Google is kept and asks to sign in; signing in links it', async () => {
+  it('a key with no Google account is forgotten; signing in then makes a new account from this browser', async () => {
     server.profiles.set(KEY, { data: { note: 'old' }, uploads: {}, version: 2, account: null });
-    localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify({ key: KEY, data: null, uploads: {}, version: 2, off: false }));
+    localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify({ key: KEY, data: null, uploads: {}, version: 2 }));
     ({ unmount } = mountProviders());
     await settle(100);
-    expect(ctx.sync!.status).toBe('needs-google');
-    expect(record().key).toBe(KEY); // kept
+    expect(ctx.sync!.status).toBe('signed-out');
+    expect(record().key).toBeNull();
 
     await signIn('ravi');
     await settle(100);
     expect(ctx.sync!.account).toMatchObject({ email: 'ravi@gmail.com' });
-    expect(server.profiles.get(KEY)!.account).not.toBeNull();
+    expect(server.accounts.get('ravi')).not.toBe(server.profiles.get(KEY));
   });
 
-  it('a sync link on a fresh browser signs it in and leaves the address bar', async () => {
-    server.profiles.set(KEY, {
-      data: { customization: { edits: { metro: { name: 'From my phone' } }, added: [], order: [] } },
-      uploads: {},
-      version: 7,
-      account: accountFor('asha'),
-    });
+  it('there is no pairing: a #sync= link signs nothing in', async () => {
+    server.profiles.set(KEY, { data: {}, uploads: {}, version: 7, account: accountFor('asha') });
     history.replaceState(null, '', `/#sync=${KEY}`);
     ({ unmount } = mountProviders());
     await settle(100);
-    expect(location.hash).toBe('');
-    expect(ctx.vibe!.allThemes.find((t) => t.id === 'metro')!.name).toBe('From my phone');
-    expect(record().key).toBe(KEY);
-    expect(ctx.sync!.account).toMatchObject({ email: 'asha@gmail.com' });
+    expect(record()?.key ?? null).toBeNull();
+    expect(ctx.sync!.account).toBeNull();
+    expect(server.calls.filter((c) => c.includes('/api/profile'))).toEqual([]);
+    history.replaceState(null, '', '/');
   });
 
   it('a browser signed out elsewhere forgets its key but keeps its modes', async () => {
@@ -333,7 +318,7 @@ describe('cloud save — a signed-in (Google) feature', () => {
     const data = splitBackup(ctx.vibe!.exportSettings()).data;
     localStorage.setItem(
       SYNC_STORAGE_KEY,
-      JSON.stringify({ key: KEY, account: accountFor('asha'), data: fingerprint(JSON.stringify(data)), uploads: {}, version: 1, off: false }),
+      JSON.stringify({ key: KEY, account: accountFor('asha'), data: fingerprint(JSON.stringify(data)), uploads: {}, version: 1 }),
     );
     await act(async () => {
       document.dispatchEvent(new Event('visibilitychange'));
@@ -374,7 +359,7 @@ describe('audit fixes — cloud save', () => {
     // Signed in once, but the server no longer knows the key.
     localStorage.setItem(
       SYNC_STORAGE_KEY,
-      JSON.stringify({ key: KEY, account: accountFor('asha'), data: 'stale', uploads: {}, version: 5, off: false }),
+      JSON.stringify({ key: KEY, account: accountFor('asha'), data: 'stale', uploads: {}, version: 5 }),
     );
     act(() => ctx.vibe!.editMode('metro', { name: 'Edited after sign-out' }));
     await settle(2500);

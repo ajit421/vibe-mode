@@ -61,7 +61,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const table of ['visitors', 'oauth_codes', 'oauth_clients', 'profile_listens', 'google_accounts', 'sessions', 'listen_daily', 'events_daily', 'visits', 'listeners', 'login_failures', 'logins', 'remote_commands', 'remote_state', 'uploads', 'passkeys', 'device_keys', 'profiles', 'challenges', 'defaults']) {
+  for (const table of ['oauth_codes', 'oauth_clients', 'profile_listens', 'google_accounts', 'sessions', 'listen_daily', 'events_daily', 'visits', 'listeners', 'remote_commands', 'remote_state', 'uploads', 'device_keys', 'profiles', 'defaults']) {
     await env.DB.prepare(`DELETE FROM ${table}`).run();
   }
 });
@@ -98,7 +98,15 @@ const member = async (key: string, sub = `g-${key.slice(0, 8)}`, data = '{}') =>
   ]);
 };
 
-/** A cloud copy from before Google sign-in: a key and a profile, no Google account. */
+/** Another device key for the same profile as `key` — a second browser signed in to the account. */
+const secondDevice = async (key: string) => {
+  const id = await env.DB.prepare('SELECT profile_id FROM device_keys WHERE key_hash = ?').bind(await hashKey(key)).first<string>('profile_id');
+  const other = newKey();
+  await env.DB.prepare('INSERT INTO device_keys (key_hash, profile_id, created_at) VALUES (?, ?, ?)').bind(await hashKey(other), id, Date.now()).run();
+  return other;
+};
+
+/** A profile with no Google account (as from before Google sign-in): its key must count for nothing. */
 const legacy = async (key: string, data = '{"note":"old"}') => {
   const id = crypto.randomUUID();
   const at = Date.now() - 5_000;
@@ -218,25 +226,21 @@ describe('/api/uploads/:mode — pictures', () => {
   });
 });
 
-describe('/api/keys — sync links and signing out', () => {
-  it('a minted key reaches the same profile until the owner signs other devices out', async () => {
+describe('/api/keys — signing out', () => {
+  it('there is no pairing link: keys come only from signing in', () => {
+    expect('onRequestPost' in keys).toBe(false);
+  });
+
+  it('"Sign out other devices" removes every key but the caller’s', async () => {
     const key = newKey();
     await save(key);
-    const minted = await (await call(keys.onRequestPost, api('/api/keys', { method: 'POST', key }))).json<{ key: string }>();
-    expect((await call(profile.onRequestGet, api('/api/profile', { key: minted.key }))).status).toBe(200);
+    const other = await secondDevice(key);
+    expect((await call(profile.onRequestGet, api('/api/profile', { key: other }))).status).toBe(200);
 
     const out = await call(keys.onRequestDelete, api('/api/keys', { method: 'DELETE', key }));
     expect(await out.json()).toEqual({ removed: 1 });
-    expect((await call(profile.onRequestGet, api('/api/profile', { key: minted.key }))).status).toBe(401);
+    expect((await call(profile.onRequestGet, api('/api/profile', { key: other }))).status).toBe(401);
     expect((await call(profile.onRequestGet, api('/api/profile', { key }))).status).toBe(200);
-  });
-
-  it('stops at 25 devices', async () => {
-    const key = newKey();
-    await save(key);
-    const mint = () => call(keys.onRequestPost, api('/api/keys', { method: 'POST', key }));
-    for (let i = 1; i < 25; i += 1) expect((await mint()).status).toBe(201);
-    expect((await mint()).status).toBe(429);
   });
 });
 
@@ -316,12 +320,10 @@ describe('/api/admin — the owner’s view', () => {
       data: unknown;
       devices: number[];
       uploads: { mode_id: string }[];
-      login: unknown;
     }>();
     expect(detail.data).toEqual({ note: 'héllo' });
     expect(detail.devices).toHaveLength(1);
     expect(detail.uploads.map((upload) => upload.mode_id)).toEqual(['metro']);
-    expect(detail.login).toBeNull();
     expect(JSON.stringify(detail)).not.toContain(key); // device keys never leave the database
     expect((await ask('?user=nobody')).status).toBe(404);
   });
@@ -331,11 +333,13 @@ const CHROME_ANDROID =
   'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 const FIREFOX_LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
 
-describe('/api/listen — anonymous "now playing"', () => {
-  const ping = (body: unknown, ua = CHROME_ANDROID) =>
+describe('/api/listen — signed-in "now playing"', () => {
+  const KEY = newKey();
+  beforeEach(() => member(KEY));
+  const ping = (body: object, ua = CHROME_ANDROID) =>
     call(
       listen.onRequestPost,
-      api('/api/listen', { method: 'POST', body: JSON.stringify(body), headers: { 'User-Agent': ua } }),
+      api('/api/listen', { method: 'POST', body: JSON.stringify({ key: KEY, ...body }), headers: { 'User-Agent': ua } }),
     );
   const OWNER = 'o'.repeat(40);
   const overview = async () =>
@@ -353,6 +357,15 @@ describe('/api/listen — anonymous "now playing"', () => {
     expect((await ping({ tab: 'short', mode: 'metro', playing: true })).status).toBe(400);
     expect((await ping({ tab: newKey(), mode: 'Not A Mode!', playing: true })).status).toBe(400);
     expect((await call(listen.onRequestPost, api('/api/listen', { method: 'POST', body: '{nope' }))).status).toBe(400);
+  });
+
+  it('keeps nothing from a visitor who isn’t signed in', async () => {
+    const legacyKey = newKey();
+    await legacy(legacyKey);
+    for (const key of [undefined, newKey(), legacyKey]) {
+      expect((await ping({ key, tab: newKey(), mode: 'metro', playing: true })).status).toBe(204);
+    }
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM listeners').first<number>('n')).toBe(0);
   });
 
   it('keeps one row per tab, and the admin page counts only tabs playing now', async () => {
@@ -380,13 +393,21 @@ describe('/api/listen — anonymous "now playing"', () => {
   });
 });
 
-describe('/api/visit — anonymous counts by browser, system, device', () => {
+describe('/api/visit — signed-in counts by browser, system, device', () => {
   const OWNER = 'o'.repeat(40);
-  const open = (ua: string | null, hints: object = {}) =>
+  const KEY = newKey();
+  beforeEach(() => member(KEY));
+  const open = (ua: string | null, hints: object = {}, key: string | null = KEY) =>
     call(
       visit.onRequestPost,
-      api('/api/visit', { method: 'POST', body: JSON.stringify(hints), headers: ua ? { 'User-Agent': ua } : {} }),
+      api('/api/visit', { method: 'POST', body: JSON.stringify({ ...hints, key }), headers: ua ? { 'User-Agent': ua } : {} }),
     );
+
+  it('counts nothing for a visitor who isn’t signed in', async () => {
+    expect((await open(CHROME_ANDROID, {}, null)).status).toBe(204);
+    await open(CHROME_ANDROID, {}, newKey());
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM visits').first<number>('n')).toBe(0);
+  });
 
   it('adds one to a day-and-bucket row, keeps no header, and leaves bots out', async () => {
     expect((await open(CHROME_ANDROID)).status).toBe(204);
@@ -426,15 +447,17 @@ describe('/api/visit — anonymous counts by browser, system, device', () => {
 
 describe('/api/listen + /api/session — minutes, visit length, features used', () => {
   const OWNER = 'o'.repeat(40);
+  const KEY = newKey();
+  beforeEach(() => member(KEY));
   const ping = (body: object) =>
     call(
       listen.onRequestPost,
-      api('/api/listen', { method: 'POST', body: JSON.stringify(body), headers: { 'User-Agent': CHROME_ANDROID } }),
+      api('/api/listen', { method: 'POST', body: JSON.stringify({ key: KEY, ...body }), headers: { 'User-Agent': CHROME_ANDROID } }),
     );
   const beacon = (body: object, ua: string = CHROME_ANDROID) =>
     call(
       session.onRequestPost,
-      api('/api/session', { method: 'POST', body: JSON.stringify(body), headers: { 'User-Agent': ua } }),
+      api('/api/session', { method: 'POST', body: JSON.stringify({ key: KEY, ...body }), headers: { 'User-Agent': ua } }),
     );
   /** Pretends the tab's last ping was `ms` ago. */
   const rewind = (tab: string, ms: number) =>
@@ -448,23 +471,20 @@ describe('/api/listen + /api/session — minutes, visit length, features used', 
       ).json<{ engagement: Record<string, unknown> & { sessions: object[]; events: object[]; modes: object[] } }>()
     ).engagement;
 
-  it('keeps page speed once per visit, and counts a remembered browser once per day', async () => {
+  it('keeps page speed once per visit', async () => {
     const tab = newKey();
-    const visitor = newKey();
-    await beacon({ tab, openMs: 5_000, loadMs: 1840, lcpMs: 2210, visitor });
-    await beacon({ tab, openMs: 9_000, loadMs: 9999, lcpMs: 9999, visitor }); // later reports don't rewrite the speed
+    await beacon({ tab, openMs: 5_000, loadMs: 1840, lcpMs: 2210 });
+    await beacon({ tab, openMs: 9_000, loadMs: 9999, lcpMs: 9999 }); // later reports don't rewrite the speed
     await beacon({ tab, openMs: 9_000, loadMs: 999_999 }); // a glitch, not a slow page
     const row = await env.DB.prepare('SELECT load_ms, lcp_ms FROM sessions WHERE tab = ?').bind(tab).first();
     expect(row).toEqual({ load_ms: 1840, lcp_ms: 2210 });
-    // Same day, many reports: one day seen.
-    expect(await env.DB.prepare('SELECT days FROM visitors WHERE id = ?').bind(visitor).first<number>('days')).toBe(1);
-    // A report without the id (no consent) adds no visitor; a bad id is ignored.
-    await beacon({ tab: newKey(), openMs: 1_000, visitor: 'not-an-id' });
-    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM visitors').first<number>('n')).toBe(1);
-    // Seen again on a later day: a returning visitor.
-    await env.DB.prepare("UPDATE visitors SET first_day = '2000-01-01', last_day = '2000-01-01'").run();
-    await beacon({ tab: newKey(), openMs: 1_000, visitor });
-    expect(await env.DB.prepare('SELECT days FROM visitors WHERE id = ?').bind(visitor).first<number>('days')).toBe(2);
+  });
+
+  it('keeps nothing from a report without a signed-in key', async () => {
+    await beacon({ key: null, tab: newKey(), openMs: 5_000, events: [{ name: 'panel', n: 1 }] });
+    await beacon({ key: newKey(), tab: newKey(), openMs: 5_000, events: [{ name: 'panel', n: 1 }] });
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM sessions').first<number>('n')).toBe(0);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM events_daily').first<number>('n')).toBe(0);
   });
 
   it('credits the time between pings to what was playing, and nothing for a long silence', async () => {
@@ -574,13 +594,15 @@ describe('/api/google — Continue with Google, the way into the cloud', () => {
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM profiles').first<number>('n')).toBe(1);
   });
 
-  it('links a cloud copy from before Google, keeping its modes and key', async () => {
+  it('a profile with no Google account is never linked: signing in makes a new account from this browser', async () => {
     const key = newKey();
-    await legacy(key, '{"note":"kept"}');
-    expect((await call(profile.onRequestGet, api('/api/profile', { key }))).status).toBe(403); // not signed in yet
+    await legacy(key, '{"note":"old"}');
+    expect((await call(profile.onRequestGet, api('/api/profile', { key }))).status).toBe(401);
     as('g2');
-    expect(await (await signIn(key)).json()).toMatchObject({ linked: true, account: { email: 'g2@gmail.com' } });
-    expect(await load(key)).toMatchObject({ data: { note: 'kept' } });
+    const made = await (await signIn(key, { note: 'this browser' })).json<{ key: string; created?: boolean }>();
+    expect(made).toMatchObject({ created: true, account: { email: 'g2@gmail.com' } });
+    expect(await load(made.key)).toMatchObject({ data: { note: 'this browser' } });
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM profiles').first<number>('n')).toBe(1); // the old one is gone
   });
 
   it('switching accounts retires this browser’s old key, and keeps the old account for its Google sign-in', async () => {
@@ -604,7 +626,7 @@ describe('/api/google — Continue with Google, the way into the cloud', () => {
   });
 });
 
-describe('linked activity — per-account history for the admin page', () => {
+describe('account activity — per-account history for the admin page', () => {
   const OWNER = 'o'.repeat(40);
   const listenPing = (body: object) =>
     call(
@@ -630,12 +652,11 @@ describe('linked activity — per-account history for the admin page', () => {
     return { row, activity: detail.activity };
   };
 
-  it('saves a visit, its features and its listening to the account only when the report carries the key', async () => {
+  it('saves a visit, its features and its listening to the account; a report without the key is dropped', async () => {
     const key = newKey();
     await save(key);
     const tab = newKey();
 
-    // Linked: the key comes along.
     await report({ tab, key, openMs: 60_000, visibleMs: 50_000, events: [{ name: 'panel', detail: 'Customize', n: 1 }] });
     await report({ tab, key, openMs: 90_000, visibleMs: 80_000, events: [{ name: 'panel', detail: 'Customize', n: 2 }] });
     const song = { tab, key, mode: 'metro', modeName: 'Metro', playlist: 'metro-vibes', track: 'Song one', playing: true };
@@ -643,31 +664,16 @@ describe('linked activity — per-account history for the admin page', () => {
     await env.DB.prepare('UPDATE listeners SET seen_at = seen_at - 60000').run();
     await listenPing(song);
 
-    // Anonymous: another tab, no key.
+    // Not signed in: another tab, no key — dropped.
     await report({ tab: newKey(), openMs: 10_000, visibleMs: 10_000 });
 
     const { row, activity } = await detailOf();
     expect(row.last_visit).toBeGreaterThan(0);
     expect(row.listened_ms).toBeGreaterThanOrEqual(60_000);
-    expect(activity.visits).toHaveLength(1); // the anonymous one isn't theirs
+    expect(activity.visits).toHaveLength(1);
     expect(activity.visits[0]).toMatchObject({ visible_ms: 80_000, events: [{ name: 'panel', detail: 'Customize', n: 3 }] });
     expect(activity.songs).toEqual([expect.objectContaining({ name: 'Song one' })]);
-    // The anonymous totals still count everything, linked or not.
-    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM sessions').first<number>('n')).toBe(2);
-  });
-
-  it('a report without the key (linking switched off) unlinks the visit; an unknown key links nothing', async () => {
-    const key = newKey();
-    await save(key);
-    const tab = newKey();
-    await report({ tab, key, openMs: 5_000, visibleMs: 5_000 });
-    await report({ tab, openMs: 6_000, visibleMs: 6_000 }); // switched off mid-visit
-    expect(await env.DB.prepare('SELECT profile_id, events FROM sessions WHERE tab = ?').bind(tab).first()).toEqual({
-      profile_id: null,
-      events: null,
-    });
-    await report({ tab: newKey(), key: newKey(), openMs: 1_000 }); // a key nobody has
-    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM sessions WHERE profile_id IS NOT NULL').first<number>('n')).toBe(0);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM sessions').first<number>('n')).toBe(1);
   });
 
   it('deleting the cloud copy deletes the listening history and unlinks the visits', async () => {
@@ -684,7 +690,7 @@ describe('linked activity — per-account history for the admin page', () => {
     await call(profile.onRequestDelete, api('/api/profile', { method: 'DELETE', key }));
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM profile_listens').first<number>('n')).toBe(0);
     expect(await env.DB.prepare('SELECT profile_id, events FROM sessions').first()).toEqual({ profile_id: null, events: null });
-    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM listen_daily').first<number>('n')).toBe(1); // anonymous totals stay
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM listen_daily').first<number>('n')).toBe(1); // site-wide totals stay
   });
 });
 
@@ -727,6 +733,8 @@ describe('audit fixes — saving, orphans, and races', () => {
   });
 
   it('a listening ping still works after its account was deleted mid-play', async () => {
+    const key = newKey();
+    await member(key);
     const tab = newKey();
     await env.DB.prepare(
       `INSERT INTO listeners (tab, mode, playing, seen_at, profile_id) VALUES (?, 'metro', 1, ?, 'deleted-profile')`,
@@ -737,12 +745,12 @@ describe('audit fixes — saving, orphans, and races', () => {
       listen.onRequestPost,
       api('/api/listen', {
         method: 'POST',
-        body: JSON.stringify({ tab, mode: 'metro', playing: true }),
+        body: JSON.stringify({ key, tab, mode: 'metro', playing: true }),
         headers: { 'User-Agent': CHROME_ANDROID },
       }),
     );
     expect(ping.status).toBe(204);
-    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM listen_daily').first<number>('n')).toBe(1); // anonymous minutes still count
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM listen_daily').first<number>('n')).toBe(1); // site-wide minutes still count
   });
 
   it('an account whose email Google didn’t verify still counts as signed in', async () => {
@@ -758,31 +766,32 @@ describe('audit fixes — saving, orphans, and races', () => {
 });
 
 describe('signed in with Google — the gate on every cloud feature', () => {
-  it('a cloud copy from before Google is kept, but its cloud features answer 403 until it signs in', async () => {
+  it('a key whose profile has no Google account gets 401 from every cloud feature', async () => {
     const key = newKey();
     await legacy(key);
     const gated = [
       await call(profile.onRequestGet, api('/api/profile', { key })),
       await call(profile.onRequestPut, api('/api/profile', { method: 'PUT', key, body: '{"data":{}}' })),
       await call(uploads.onRequestPut, api('/api/uploads/metro', { method: 'PUT', key, body: still() }), { params: { mode: 'metro' } }),
-      await call(keys.onRequestPost, api('/api/keys', { method: 'POST', key })),
       await call(remote.onRequestPost, api('/api/remote', { method: 'POST', key, body: '{}' })),
     ];
-    for (const response of gated) {
-      expect(response.status).toBe(403);
-      expect(await response.json()).toMatchObject({ google: true });
-    }
+    for (const response of gated) expect(response.status).toBe(401);
     // Leaving and deleting are never gated.
     expect((await call(profile.onRequestDelete, api('/api/profile', { method: 'DELETE', key }))).status).toBe(204);
   });
 
-  it('signing out this browser retires only its own key', async () => {
+  it('signing out this browser retires only its own key, and removes a profile nothing reaches any more', async () => {
     const mine = newKey();
     await save(mine);
-    const minted = await (await call(keys.onRequestPost, api('/api/keys', { method: 'POST', key: mine }))).json<{ key: string }>();
+    const other = await secondDevice(mine);
     expect((await call(keys.onRequestDelete, api('/api/keys?self', { method: 'DELETE', key: mine }))).status).toBe(204);
     expect((await call(profile.onRequestGet, api('/api/profile', { key: mine }))).status).toBe(401);
-    expect((await call(profile.onRequestGet, api('/api/profile', { key: minted.key }))).status).toBe(200);
+    expect((await call(profile.onRequestGet, api('/api/profile', { key: other }))).status).toBe(200);
+
+    const lonely = newKey();
+    await legacy(lonely);
+    await call(keys.onRequestDelete, api('/api/keys?self', { method: 'DELETE', key: lonely }));
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM profiles').first<number>('n')).toBe(1); // only mine's account is left
   });
 });
 
@@ -923,16 +932,21 @@ interface RpcResult {
   content?: { text: string }[];
 }
 
-describe('/mcp/<secret> — the MCP server for AI assistants', () => {
+describe('/mcp — the MCP server for AI assistants', () => {
   const OWNER = 'o'.repeat(40);
   let id = 0;
-  const rpc = async (secret: string, method: string, params: object = {}, extra = {}) => {
-    const request = new Request(`https://vibe-mode.pages.dev/mcp/${secret}`, {
+  /** A device key (43 chars) goes as a Bearer token to /mcp; the owner token goes in the path, /mcp/<token>. */
+  const rpc = async (secret: string, method: string, params: object = {}, extra = {}, inPath = secret.length !== 43) => {
+    const request = new Request(`https://vibe-mode.pages.dev/mcp${inPath ? `/${secret}` : ''}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+        ...(inPath ? {} : { Authorization: `Bearer ${secret}` }),
+      },
       body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
     });
-    const response = await call(mcp.onRequest, request, { params: { path: [secret] }, ...extra });
+    const response = await call(mcp.onRequest, request, { params: { path: inPath ? [secret] : [] }, ...extra });
     return { status: response.status, body: response.status === 200 ? await response.json<{ result: RpcResult }>() : null };
   };
   const tool = async (secret: string, name: string, args: object = {}, extra = {}) =>
@@ -943,11 +957,14 @@ describe('/mcp/<secret> — the MCP server for AI assistants', () => {
       version: number;
     }>();
 
-  it('turns away unknown links and anything but POST', async () => {
+  it('turns away unknown keys, a visitor’s key in the path, and anything but POST', async () => {
     expect((await rpc(newKey(), 'initialize')).status).toBe(401);
     const key = newKey();
     await save(key);
-    const get = await call(mcp.onRequest, new Request(`https://vibe-mode.pages.dev/mcp/${key}`), { params: { path: [key] } });
+    expect((await rpc(key, 'initialize', {}, {}, true)).status).toBe(401); // /mcp/<device key> is the owner's form only
+    const get = await call(mcp.onRequest, new Request('https://vibe-mode.pages.dev/mcp', { headers: { Authorization: `Bearer ${key}` } }), {
+      params: { path: [] },
+    });
     expect(get.status).toBe(405);
   });
 
