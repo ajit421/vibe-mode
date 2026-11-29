@@ -1024,6 +1024,29 @@ describe('/mcp — the MCP server for AI assistants', () => {
     expect((await poll(key, {})).commands).toEqual([]); // taken once
   });
 
+  it('play_now plays a link in demo mode without touching saved playlists; new player commands are checked', async () => {
+    const key = newKey();
+    await save(key, { app: 'vibe-mode', customPlaylists: {} });
+    expect((await tool(key, 'play_now', { link: 'https://youtu.be/dQw4w9WgXcQ' })).content[0].text).toMatch(/No Vibe Mode tab is listening/);
+    await poll(key, { state: { mode: 'metro', playing: false } });
+    const before = await env.DB.prepare('SELECT data, version FROM profiles').first();
+
+    expect((await tool(key, 'play_now', { link: 'not a link' })).isError).toBe(true);
+    const played = await tool(key, 'play_now', { link: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', name: 'Tum Dil Ki Dhadkan Mein' });
+    expect(played.content[0].text).toMatch(/demo mode/);
+    expect(await env.DB.prepare('SELECT data, version FROM profiles').first()).toEqual(before); // nothing saved
+
+    await tool(key, 'control_player', { action: 'shuffle_on' });
+    await tool(key, 'control_player', { action: 'sleep', value: '30' });
+    expect((await tool(key, 'control_player', { action: 'play_track', value: 'first' })).isError).toBe(true);
+    const { commands } = await poll(key, {});
+    expect(commands).toEqual([
+      { action: 'play_now', value: JSON.stringify({ source: 'dQw4w9WgXcQ', name: 'Tum Dil Ki Dhadkan Mein' }) },
+      { action: 'shuffle_on', value: null },
+      { action: 'sleep', value: '30' },
+    ]);
+  });
+
   it('owner link: site-default tools only, checked like the site checks them', async () => {
     const owner = { env: { MCP_ADMIN_TOKEN: OWNER } };
     expect((await rpc('o'.repeat(39) + 'x', 'tools/list', {}, owner)).status).toBe(401);

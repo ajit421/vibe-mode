@@ -208,11 +208,21 @@ out. "Sign out other devices" revokes it.
 
 | Tool | Does |
 | --- | --- |
-| `get_my_vibe` | Their modes, playlists and preferences — call first |
-| `update_mode` / `add_mode` / `remove_mode` / `restore_mode` | Edit, add, hide, bring back modes |
-| `add_playlist` / `update_playlist` | Add, rename, relink, remove playlists |
+| `get_my_vibe` | Their modes, playlists, preferences and what they changed — call first |
+| `update_mode` | Every Customize field: words, quotes, ticker, stats, status bar, colours, atmosphere layers, icon, heading font, picture, hidden |
+| `add_mode` (copy or `blank`) / `remove_mode` / `restore_mode` / `reset_mode` / `move_mode` | Add, delete, bring back, reset, reorder modes |
+| `add_playlist` / `update_playlist` | Create (save), rename, relink, remove playlists |
+| `play_now` | Play any playlist, video or song **in demo mode** — nothing saved |
 | `set_preferences` | Motion, ambient, clock, readouts, quotes |
-| `player_status` / `control_player` | What's playing; play, pause, next, previous, mute, unmute, set_volume, switch_mode, select_playlist |
+| `player_status` / `control_player` | What's playing; play, pause, next, previous, play_track, mute, unmute, set_volume, shuffle, repeat, sleep, switch_mode, select_playlist, stop_demo |
+
+**Demo mode** (`demo` in `PlayerProvider`): a source played instead of the
+selected playlist, kept only in that tab's memory — never in storage or the
+cloud — so it can't change a saved playlist. It comes from `play_now` or the
+**Try** button in Customize; the player shows *Demo* with **Save** (adds it as
+an own playlist in the mode) and **Stop**. Picking any playlist or mode ends it.
+There is no server-side YouTube search: for a song by name, the assistant finds
+the link with its own web search (the tool description tells it to).
 
 Edits go through `server/vibe.ts`, which mirrors the Customize panel's rules;
 the browser still sanitises whatever it loads.

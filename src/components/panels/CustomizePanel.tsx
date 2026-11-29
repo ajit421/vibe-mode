@@ -26,6 +26,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { useVibe } from '@/state/vibe-context';
 import { useToast } from '@/state/toast-context';
 import { useSync } from '@/state/sync-context';
+import { usePlayer } from '@/state/player-context';
 import { backgroundStillFor, safeCustomImage } from '@/themes/backgrounds';
 import {
   COLOR_KEYS,
@@ -750,6 +751,7 @@ function CloudNote() {
  */
 function PlaylistEditor({ modeId }: { modeId: string }) {
   const { allThemes, customization, editMode, addCustomPlaylist } = useVibe();
+  const { tryNow } = usePlayer();
   const { push } = useToast();
   const [name, setName] = useState('');
   const [link, setLink] = useState('');
@@ -772,6 +774,14 @@ function PlaylistEditor({ modeId }: { modeId: string }) {
     setName('');
     setLink('');
     setInvalid(false);
+  };
+
+  const tryIt = () => {
+    if (!tryNow(link, name)) {
+      setInvalid(true);
+      return;
+    }
+    push('Playing it as a demo — nothing is saved until you press Add.', 'DEMO');
   };
 
   return (
@@ -838,6 +848,11 @@ function PlaylistEditor({ modeId }: { modeId: string }) {
           >
             <Plus className="size-3.5" />
             Add
+          </button>
+          {/* Demo mode: hear it first; nothing is saved until "Add". */}
+          <button type="button" className={cn(SMALL_BUTTON, 'shrink-0 justify-center')} disabled={!link.trim()} onClick={tryIt}>
+            <Play className="size-3.5" />
+            Try
           </button>
         </div>
         {invalid && (

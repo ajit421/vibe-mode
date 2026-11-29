@@ -281,6 +281,7 @@ const USES: Record<string, string> = {
   sign_in: 'Signed in',
   sign_out: 'Signed out',
   ai_control: 'Let AI control a tab',
+  demo: 'Played something in demo mode',
   sign_out_others: 'Signed out other devices',
   cloud_deleted: 'Deleted the cloud copy',
   install: 'Install as an app',

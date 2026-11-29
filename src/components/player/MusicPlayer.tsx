@@ -12,10 +12,12 @@ import {
   Play,
   Repeat,
   RotateCw,
+  Save,
   Settings2,
   Shuffle,
   SkipBack,
   SkipForward,
+  Square,
   Volume1,
   Volume2,
   VolumeX,
@@ -39,7 +41,7 @@ interface MusicPlayerProps {
 
 export function MusicPlayer({ onOpenSettings, onOpenCustomize }: MusicPlayerProps) {
   const player = usePlayer();
-  const { theme, playlist, motionEnabled, hasEntered } = useVibe();
+  const { theme, playlist, motionEnabled, hasEntered, addCustomPlaylist, selectPlaylist } = useVibe();
   const ThemeIcon = theme.icon;
   const { push } = useToast();
   const [expanded, setExpanded] = useState(false);
@@ -64,7 +66,18 @@ export function MusicPlayer({ onOpenSettings, onOpenCustomize }: MusicPlayerProp
     isMuted,
     shuffle,
     repeat,
+    demo,
   } = player;
+
+  // Keeping a demo: it becomes one of this mode's own playlists and is picked,
+  // which ends the demo — the same source, so the music doesn't restart.
+  const saveDemo = () => {
+    if (!demo) return;
+    const id = addCustomPlaylist(demo.name, demo.source);
+    if (!id) return;
+    selectPlaylist(id);
+    push(`“${demo.name}” saved to ${theme.name}.`, 'PLAYLIST');
+  };
 
   // Keep the rest of the page clear of the bar, whatever height it ends up.
   useEffect(() => {
@@ -99,7 +112,8 @@ export function MusicPlayer({ onOpenSettings, onOpenCustomize }: MusicPlayerProp
   useEffect(() => setArtworkFailed(false), [thumbnailUrl]);
 
   const share = async () => {
-    const url = buildShareUrl({ mode: theme.id, playlist: playlist?.id ?? null });
+    // A demo isn't saved anywhere, so a link can only point at the mode.
+    const url = buildShareUrl({ mode: theme.id, playlist: demo ? null : (playlist?.id ?? null) });
     try {
       await navigator.clipboard.writeText(url);
       push('Link copied. Send someone your vibe.', 'SHARED');
@@ -127,7 +141,7 @@ export function MusicPlayer({ onOpenSettings, onOpenCustomize }: MusicPlayerProp
     : // A transient message (e.g. skipping an un-embeddable track) still needs
       // to surface even while the player is otherwise healthy.
       (errorMessage ??
-      [playlist?.name, trackCount > 0 ? `Track ${trackIndex + 1} of ${trackCount}` : null]
+      [demo ? `Demo · ${demo.name}` : playlist?.name, trackCount > 0 ? `Track ${trackIndex + 1} of ${trackCount}` : null]
         .filter(Boolean)
         .join(' · '));
 
@@ -226,6 +240,34 @@ export function MusicPlayer({ onOpenSettings, onOpenCustomize }: MusicPlayerProp
             </m.div>
           )}
         </AnimatePresence>
+
+        {/* ── Demo mode ──────────────────────────────────────────────────── */}
+        {/* Something tried without saving it (PlayerProvider `demo`): say so,
+            and offer to keep it or go back. One short line, only while it lasts. */}
+        {demo && !minimised && (
+          <div className="flex items-center gap-2 px-4 pt-2 text-xs sm:px-6" role="status">
+            <span className="vm-label shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-primary">Demo</span>
+            <span className="min-w-0 flex-1 truncate text-muted">
+              {demo.name} — not saved, your playlists are unchanged
+            </span>
+            <button
+              type="button"
+              onClick={saveDemo}
+              className="vm-tap inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-2.5 py-1 text-ink hover:border-primary/50"
+            >
+              <Save className="size-3" aria-hidden="true" />
+              Save to {theme.shortName}
+            </button>
+            <button
+              type="button"
+              onClick={player.stopDemo}
+              className="vm-tap inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-2.5 py-1 text-ink hover:border-primary/50"
+            >
+              <Square className="size-3" aria-hidden="true" />
+              Stop
+            </button>
+          </div>
+        )}
 
         {/* ── Progress ───────────────────────────────────────────────────── */}
         {/* Rendered conditionally rather than hidden: a `false` still occupies

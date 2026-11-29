@@ -17,6 +17,13 @@ export interface PlayerTrack {
   url: string;
 }
 
+export interface DemoPlay {
+  /** What the screen calls it — a song title, or "Demo". */
+  name: string;
+  /** A normalised source (src/music/resolve.ts `normaliseSource`): playlist id or comma-separated video ids. */
+  source: string;
+}
+
 export interface PlayerContextValue {
   status: PlayerStatus;
   errorMessage: string | null;
@@ -63,6 +70,17 @@ export interface PlayerContextValue {
   sleepEndsAt: number | null;
   /** Pause the music after this many minutes; null turns the timer off. */
   setSleepTimer: (minutes: number | null) => void;
+
+  /** Playing something tried without saving it, or null. See `tryNow`. */
+  demo: DemoPlay | null;
+  /**
+   * Demo mode: plays a YouTube playlist / video link(s) instead of the
+   * selected playlist, without saving anything. False when the link can't be
+   * read. Picking a playlist or a mode ends it.
+   */
+  tryNow: (link: string, name?: string) => boolean;
+  /** Back to the selected playlist. */
+  stopDemo: () => void;
 
   /** The player bar hands us the element the YouTube iframe lives in. */
   registerHost: (element: HTMLDivElement | null) => void;

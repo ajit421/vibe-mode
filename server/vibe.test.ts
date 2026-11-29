@@ -7,8 +7,10 @@ import {
   addMode,
   addPlaylist,
   asVibeData,
+  moveMode,
   overview,
   removeMode,
+  resetMode,
   restoreMode,
   updateMode,
   updatePlaylist,
@@ -42,6 +44,55 @@ describe('what an assistant can change, checked like the Customize panel', () =>
       colors: { primary: '#ff0000' },
       image: 'https://example.com/a.avif',
     });
+  });
+
+  it('edits everything the Customize panel can, and the sanitiser keeps it all', () => {
+    const data = fresh();
+    updateMode(data, 'metro', {
+      ticker: ['> Next stop: chai'],
+      stats: ['SPEED: 80 km/h'],
+      statusBar: ['LINE: Blue'],
+      effects: { grain: false, haze: true },
+      icon: 'coffee',
+      headingFont: 'serif',
+    });
+    updateMode(data, 'metro', { effects: { dust: true } }); // the others keep their setting
+    const kept = sanitizeCustomization(data.customization, new Set(BUILT_IN_MODES)).edits.metro;
+    expect(kept).toMatchObject({
+      ticker: ['> Next stop: chai'],
+      stats: ['SPEED: 80 km/h'],
+      hud: ['LINE: Blue'],
+      effects: { grain: false, haze: true, dust: true },
+      icon: 'coffee',
+      headingFont: 'serif',
+    });
+    expect(overview(data).modes.find((mode) => mode.id === 'metro')!.changed).toMatchObject({ icon: 'coffee', statusBar: ['LINE: Blue'] });
+    expect(() => updateMode(data, 'metro', { icon: 'rocket' as never })).toThrow(/Icons/);
+    expect(() => updateMode(data, 'metro', { headingFont: 'comic' as never })).toThrow(/fonts/);
+    expect(() => updateMode(data, 'metro', { effects: { lasers: true } as never })).toThrow(/Atmosphere/);
+    expect(() => updateMode(data, 'metro', { statusBar: Array(9).fill('A: b') })).toThrow(/At most 8/);
+  });
+
+  it('makes a blank mode, resets a mode, and reorders the picker', () => {
+    const data = fresh();
+    addPlaylist(data, 'metro', 'Mine', PL);
+    const blank = addMode(data, 'metro', undefined, true);
+    const kept = sanitizeCustomization(data.customization, new Set(BUILT_IN_MODES)).edits[blank];
+    expect(kept).toMatchObject({ name: 'New mode', image: null, quotes: [], removedPlaylists: ['metro-vibes', 'metro-rush'] });
+    expect(data.customPlaylists[blank]).toBeUndefined(); // starts with no playlists
+
+    updateMode(data, 'metro', { name: 'Changed', icon: 'night' });
+    resetMode(data, 'metro');
+    expect(data.customization.edits.metro).toBeUndefined();
+    updateMode(data, blank, { name: 'Hostel', icon: 'night' });
+    resetMode(data, blank);
+    expect(data.customization.edits[blank]).toEqual({ name: 'Hostel' }); // an own mode keeps its name
+
+    moveMode(data, blank, 1);
+    expect(data.customization.order[0]).toBe(blank);
+    expect(data.customization.order).toHaveLength(BUILT_IN_MODES.length + 1);
+    moveMode(data, 'metro', 99); // past the end = last
+    expect(data.customization.order.at(-1)).toBe('metro');
   });
 
   it('refuses what the site would refuse, with a reason', () => {

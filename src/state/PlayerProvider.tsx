@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocalStorage } from '@/hooks/useLocalStorage';
 import { usePageHidden } from '@/hooks/usePageVisibility';
-import { resolvePlaylistSource, sourceKey, type PlaylistSource } from '@/music/resolve';
+import { extractPlaylistId, normaliseSource, resolvePlaylistSource, sourceKey, type PlaylistSource } from '@/music/resolve';
 import {
   YT_STATE,
   describeYouTubeError,
@@ -14,7 +14,7 @@ import { STORAGE_KEYS } from '@/utils/storage';
 import { clamp, tidyTrackTitle } from '@/utils/format';
 import { useVibe } from './vibe-context';
 import { useToast } from './toast-context';
-import { PlayerContext, type PlayerContextValue, type PlayerStatus, type PlayerTrack } from './player-context';
+import { PlayerContext, type DemoPlay, type PlayerContextValue, type PlayerStatus, type PlayerTrack } from './player-context';
 import { track as trackUse } from '@/utils/analytics';
 
 const PROGRESS_INTERVAL_MS = 400;
@@ -48,10 +48,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const errorStreak = useRef(0);
   const [retryToken, setRetryToken] = useState(0);
 
-  const source = useMemo<PlaylistSource | null>(
-    () => resolvePlaylistSource(playlist, playlist ? playlistOverrides[playlist.id] : undefined),
-    [playlist, playlistOverrides],
-  );
+  // Demo mode: something tried without saving it (the "Try" button in
+  // Customize, or an assistant's play_now). It plays instead of the selected
+  // playlist and lives only in this tab's memory — no storage, no cloud — so a
+  // saved playlist can never be changed by it. Picking any playlist or mode ends it.
+  const [demo, setDemo] = useState<DemoPlay | null>(null);
+  const playlistId = playlist?.id;
+  useEffect(() => setDemo(null), [playlistId]);
+  /** Set by tryNow: start the demo playing at once, if the visitor already pressed play once (autoplay rules). */
+  const playDemoRef = useRef(false);
+
+  const source = useMemo<PlaylistSource | null>(() => {
+    if (demo) {
+      const id = extractPlaylistId(demo.source);
+      return id ? { kind: 'playlist', playlistId: id } : { kind: 'videos', videoIds: demo.source.split(',') };
+    }
+    return resolvePlaylistSource(playlist, playlist ? playlistOverrides[playlist.id] : undefined);
+  }, [demo, playlist, playlistOverrides]);
   const key = sourceKey(source);
 
   // `source` is a fresh object whenever the playlist or the overrides map
@@ -265,7 +278,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
 
         // Only resume automatically if music was already playing — that counts
         // as an existing user gesture, so no autoplay-policy problem.
-        const resumePlayback = wasPlayingRef.current;
+        const resumePlayback = wasPlayingRef.current || playDemoRef.current;
+        playDemoRef.current = false;
 
         // A player created with a playlist in `playerVars` does not reliably
         // re-target: `cuePlaylist`/`loadPlaylist` are accepted but leave it on
@@ -592,6 +606,23 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setSleepEndsAt(minutes ? Date.now() + minutes * 60_000 : null);
   }, []);
 
+  /* ── Demo mode ────────────────────────────────────────────────────────── */
+  const tryNow = useCallback((link: string, name?: string): boolean => {
+    const normalised = normaliseSource(link);
+    if (!normalised) return false;
+    // Start it playing: whoever asked has already used the page — the Try
+    // button is a click, and an assistant needs "Let AI control this tab"
+    // switched on here — so browsers allow it.
+    playDemoRef.current = true;
+    setDemo({ name: name?.trim().slice(0, 60) || 'Demo', source: normalised });
+    trackUse('demo', 'try');
+    return true;
+  }, []);
+  const stopDemo = useCallback(() => {
+    playDemoRef.current = wasPlayingRef.current;
+    setDemo(null);
+  }, []);
+
   const value = useMemo<PlayerContextValue>(
     () => ({
       status,
@@ -624,6 +655,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       retry,
       sleepEndsAt,
       setSleepTimer,
+      demo,
+      tryNow,
+      stopDemo,
       registerHost: setHost,
     }),
     [
@@ -657,6 +691,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       retry,
       sleepEndsAt,
       setSleepTimer,
+      demo,
+      tryNow,
+      stopDemo,
     ],
   );
 

@@ -1,5 +1,6 @@
 import { ListMusic, TriangleAlert } from 'lucide-react';
 import { useVibe } from '@/state/vibe-context';
+import { usePlayer } from '@/state/player-context';
 import { resolvePlaylistSource } from '@/music/resolve';
 import { cn } from '@/utils/cn';
 
@@ -11,6 +12,9 @@ import { cn } from '@/utils/cn';
 export function PlaylistChips() {
   const { theme, playlists, playlistId, selectPlaylist, playlistOverrides, isCustomPlaylist } =
     useVibe();
+  // While a demo plays, no saved playlist is "on" — and picking the one that
+  // was selected before has to end the demo, though the selection doesn't change.
+  const { demo, stopDemo } = usePlayer();
 
   if (playlists.length === 0) {
     return (
@@ -27,7 +31,7 @@ export function PlaylistChips() {
       aria-label={`Playlists for ${theme.name}`}
     >
       {playlists.map((playlist) => {
-        const selected = playlist.id === playlistId;
+        const selected = !demo && playlist.id === playlistId;
         const configured = resolvePlaylistSource(playlist, playlistOverrides[playlist.id]) !== null;
         const own = isCustomPlaylist(playlist.id);
 
@@ -35,7 +39,7 @@ export function PlaylistChips() {
           <button
             key={playlist.id}
             type="button"
-            onClick={() => selectPlaylist(playlist.id)}
+            onClick={() => (demo && playlist.id === playlistId ? stopDemo() : selectPlaylist(playlist.id))}
             aria-pressed={selected}
             // Without this the `title` below wins the accessible name, so the
             // chip announces its blurb instead of the playlist it switches to.

@@ -29,11 +29,15 @@ Vibe Mode is a remote MCP server (Streamable HTTP, JSON responses):
 
 Tools, for the signed-in person:
 
-- `get_my_vibe` — their modes, playlists and preferences. Call it first.
-- `update_mode`, `add_mode`, `remove_mode`, `restore_mode` — edit names, colours, words, pictures; add, hide or bring back modes.
-- `add_playlist`, `update_playlist` — add, rename, relink or remove playlists (YouTube playlist or video links).
+- `get_my_vibe` — their modes, playlists, preferences and what they changed. Call it first.
+- `update_mode` — everything in Customize: name, shortName, statusLine, description, quotes, ticker, stats, statusBar, colors, effects (atmosphere layers), icon, headingFont, picture, hidden.
+- `add_mode` (a copy, or `blank: true`), `remove_mode`, `restore_mode`, `reset_mode`, `move_mode` (position in the picker).
+- `add_playlist` — create and save a playlist (only when asked to save/add/create one). `update_playlist` — rename, relink or remove.
+- `play_now` — play any YouTube playlist, video or videos right now in demo mode, without changing saved playlists. Use it for "play this playlist" or "play <song name>"; for a song by name, find its YouTube link with your own web search first.
 - `set_preferences` — motion, ambient effects, clock, status readouts, quotes.
-- `player_status`, `control_player` — what is playing; play, pause, next, previous, mute, unmute, set_volume, switch_mode, select_playlist. Works on a tab where the person switched on "Let AI control this tab" (Account panel).
+- `player_status`, `control_player` — what is playing; play, pause, next, previous, play_track, mute, unmute, set_volume, shuffle_on/off, repeat_on/off, sleep (minutes), switch_mode, select_playlist, stop_demo.
+
+The player tools work on a tab where the person switched on "Let AI control this tab" (Account panel).
 
 Edits reach the person's open tab when they come back to it or reload.
 

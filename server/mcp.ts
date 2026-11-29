@@ -6,13 +6,18 @@ import { DATA_LIMIT, isOwner, memberForKey, type Env } from './lib';
 import {
   BUILT_IN_MODES,
   COLOR_KEYS,
+  EFFECT_KEYS,
+  FONT_KEYS,
+  ICON_KEYS,
   PREFERENCE_KEYS,
   ToolError,
   addMode,
   addPlaylist,
   asVibeData,
+  moveMode,
   overview,
   removeMode,
+  resetMode,
   restoreMode,
   setPreferences,
   updateMode,
@@ -27,7 +32,7 @@ import {
  *
  * Who is calling decides the tools:
  *  - a device key of a profile signed in with Google — the token an app got
- *    through OAuth at /mcp, or an older /mcp/<key> link → that visitor's own
+ *    through OAuth at /mcp → that visitor's own
  *    modes, playlists, preferences, and the player in a tab they let the AI
  *    control (`memberForKey`: a key without a Google account gets nothing);
  *  - the owner key (MCP_ADMIN_TOKEN) → the site's defaults for everyone.
@@ -66,6 +71,12 @@ const guard =
 
 const modeId = z.string().describe('A mode id, as listed by get_my_vibe (e.g. "metro", "my-ab12cd34").');
 
+/** What control_player can ask the tab to do — src/components/RemoteControl.tsx runs them. */
+const PLAYER_ACTIONS = [
+  'play', 'pause', 'next', 'previous', 'mute', 'unmute', 'set_volume', 'switch_mode', 'select_playlist',
+  'play_track', 'shuffle_on', 'shuffle_off', 'repeat_on', 'repeat_off', 'sleep', 'stop_demo',
+] as const;
+
 export function buildServer(env: Env, access: Access): McpServer {
   const server = new McpServer(
     { name: 'vibe-mode', version: '1.0.0' },
@@ -74,8 +85,12 @@ export function buildServer(env: Env, access: Access): McpServer {
         access.kind === 'owner'
           ? 'Owner access to Vibe Mode (vibe-mode.pages.dev): change the default playlists, backgrounds and posters every visitor sees.'
           : 'Vibe Mode (vibe-mode.pages.dev) turns the site into a place — metro, train, office… — with its own look and YouTube playlists. ' +
-            'Call get_my_vibe first. Changes to modes reach the person’s open tab when they return to it or reload. ' +
-            'The player tools need a tab with "Let AI control this tab" switched on.',
+            'Call get_my_vibe first. You can change everything the person can in Customize and Settings. ' +
+            'Changes to modes reach the person’s open tab when they return to it or reload. ' +
+            'To just play something — "play this playlist", "play the song Tum Dil Ki Dhadkan Mein" — use play_now: it plays in demo mode ' +
+            'and never changes their saved playlists. Only use add_playlist when they ask to save, add or create a playlist. ' +
+            'For a song or artist by name, find its YouTube link with your own web search first, then pass the link. ' +
+            'The player tools need a tab with "Let AI control this tab" switched on (Account panel).',
     },
   );
   if (access.kind === 'owner') registerOwnerTools(server, env);
@@ -86,7 +101,7 @@ export function buildServer(env: Env, access: Access): McpServer {
 function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
   const load = async (): Promise<VibeData> => {
     const row = await env.DB.prepare('SELECT data FROM profiles WHERE id = ?').bind(profileId).first<{ data: string }>();
-    if (!row) throw new ToolError('This person’s cloud save is gone (deleted or signed out). Make a new MCP link in Customize.');
+    if (!row) throw new ToolError('This person’s cloud copy is gone (deleted). Ask them to sign in again and reconnect from the Account panel.');
     return asVibeData(JSON.parse(row.data));
   };
   /** Load, change, save. A new version makes the open tab pick the change up. */
@@ -119,7 +134,10 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
     'update_mode',
     {
       title: 'Change a mode',
-      description: 'Rename a mode, change its status line, description, quotes, colours or picture, or hide/show it. Only the fields given change.',
+      description:
+        'Change anything about a mode, as the Customize panel can: name, short name, status line, description, quotes, ' +
+        'ticker, stats panel and status bar lines, colours, atmosphere layers, icon, heading font, picture, and whether it is hidden. ' +
+        'Only the fields given change.',
       inputSchema: {
         mode: modeId,
         name: z.string().max(40).optional(),
@@ -127,11 +145,20 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
         statusLine: z.string().max(48).optional().describe('The small line above the name.'),
         description: z.string().max(140).optional(),
         quotes: z.array(z.string().max(200)).max(40).optional().describe('Replaces all quotes.'),
+        ticker: z.array(z.string().max(120)).max(20).optional().describe('Replaces the scrolling ticker lines.'),
+        stats: z.array(z.string().max(64)).max(12).optional().describe('Stats panel, "Label: value" lines. Replaces all.'),
+        statusBar: z.array(z.string().max(64)).max(8).optional().describe('Status bar, "Label: value" lines. Replaces all.'),
         colors: z
           // partialRecord: zod 4's `record` with enum keys demands every key.
           .partialRecord(z.enum(COLOR_KEYS), z.string().regex(/^#[0-9a-fA-F]{6}$/))
           .optional()
           .describe('Any of: ' + COLOR_KEYS.join(', ') + ' as "#rrggbb".'),
+        effects: z
+          .partialRecord(z.enum(EFFECT_KEYS), z.boolean())
+          .optional()
+          .describe('Atmosphere layers on/off: ' + EFFECT_KEYS.join(', ') + '. Ones not named keep their setting.'),
+        icon: z.enum(ICON_KEYS).optional(),
+        headingFont: z.enum(FONT_KEYS).optional().describe('grotesk, inter, mono (IBM Plex Mono), serif or system.'),
         hidden: z.boolean().optional().describe('Hide from (or show in) the mode picker.'),
         picture: z.string().optional().describe('An https:// image or video link, "none" for a colour gradient, or "default".'),
       },
@@ -147,11 +174,17 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
     'add_mode',
     {
       title: 'Add a mode',
-      description: 'Make a new mode as a copy of an existing one (its look and playlists), then change it with update_mode.',
-      inputSchema: { copyOf: modeId, name: z.string().max(40).optional() },
+      description:
+        'Make a new mode as a copy of an existing one (its look and playlists), or blank: only its colours and fonts, ' +
+        'no picture, words or playlists. Then fill it in with update_mode and add_playlist.',
+      inputSchema: {
+        copyOf: modeId,
+        name: z.string().max(40).optional(),
+        blank: z.boolean().optional().describe('Start empty instead of copying.'),
+      },
     },
-    guard(async ({ copyOf, name }) => {
-      const id = await change((data) => addMode(data, copyOf, name));
+    guard(async ({ copyOf, name, blank }) => {
+      const id = await change((data) => addMode(data, copyOf, name, blank === true));
       return reply(`Added mode ${id}.`, { id });
     }),
   );
@@ -185,10 +218,40 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
   );
 
   server.registerTool(
+    'reset_mode',
+    {
+      title: 'Reset a mode',
+      description: 'Undo every change to a mode, picture included, so it looks as it shipped. Its playlists are kept.',
+      inputSchema: { mode: modeId },
+      annotations: { destructiveHint: true },
+    },
+    guard(async ({ mode }) => {
+      await change((data) => resetMode(data, mode));
+      await dropUpload(mode);
+      return reply(`${mode} is back to how it shipped.`);
+    }),
+  );
+
+  server.registerTool(
+    'move_mode',
+    {
+      title: 'Reorder modes',
+      description: 'Move a mode to a position in the picker (1 = first). The number keys 1-9 follow this order.',
+      inputSchema: { mode: modeId, position: z.number().int().min(1).max(100) },
+    },
+    guard(async ({ mode, position }) => {
+      await change((data) => moveMode(data, mode, position));
+      return reply(`Moved ${mode} to position ${position}.`);
+    }),
+  );
+
+  server.registerTool(
     'add_playlist',
     {
       title: 'Add a playlist',
-      description: 'Add a YouTube playlist (or one or more videos, comma-separated) to a mode.',
+      description:
+        'Save a new playlist in a mode: a YouTube playlist, or one or more videos (comma-separated). ' +
+        'Only when the person asks to save, add or create one — to just play something, use play_now.',
       inputSchema: {
         mode: modeId,
         name: z.string().max(60),
@@ -249,13 +312,28 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
     return state && typeof state === 'object' && !Array.isArray(state) ? (state as Record<string, unknown>) : null;
   };
   const NOT_LISTENING =
-    'No Vibe Mode tab is listening. Ask the person to open vibe-mode.pages.dev and switch on "Let AI control this tab" in Customize → Cloud save.';
+    'No Vibe Mode tab is listening. Ask the person to open vibe-mode.pages.dev, sign in, and switch on "Let AI control this tab" in the Account panel.';
+
+  /** Queues a command for the listening tab, which runs it on its next poll (every ~4 s). */
+  const queue = async (action: string, value: string | null) => {
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM remote_commands WHERE profile_id = ? AND created_at < ?').bind(profileId, now - COMMAND_TTL_MS),
+      env.DB.prepare('INSERT INTO remote_commands (profile_id, action, value, created_at) VALUES (?, ?, ?, ?)').bind(
+        profileId,
+        action,
+        value,
+        now,
+      ),
+    ]);
+  };
 
   server.registerTool(
     'player_status',
     {
       title: 'What’s playing',
-      description: 'The mode, playlist, track, play state and volume of the tab the person lets the AI control.',
+      description:
+        'The mode, playlist (or demo), track, play state, volume, shuffle, repeat and sleep timer of the tab the person lets the AI control.',
       annotations: { readOnlyHint: true },
     },
     guard(async () => {
@@ -270,27 +348,47 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
       title: 'Control the player',
       description:
         'Send a command to the listening tab: play, pause, next, previous, mute, unmute, set_volume (value 0-100), ' +
-        'switch_mode (value = mode id), select_playlist (value = playlist id in the current mode). Applied within ~4 seconds.',
+        'switch_mode (value = mode id), select_playlist (value = playlist id in the current mode, ends a demo), ' +
+        'play_track (value = track number in the playlist, 1 = first), shuffle_on, shuffle_off, repeat_on, repeat_off, ' +
+        'sleep (value = minutes until the music stops, 0 = off), stop_demo (back to the saved playlist). Applied within ~4 seconds.',
       inputSchema: {
-        action: z.enum(['play', 'pause', 'next', 'previous', 'mute', 'unmute', 'set_volume', 'switch_mode', 'select_playlist']),
+        action: z.enum(PLAYER_ACTIONS),
         value: z.string().max(60).optional(),
       },
     },
     guard(async ({ action, value }) => {
       if (!(await listening())) return problem(NOT_LISTENING);
       if (action === 'set_volume' && !/^\d{1,3}$/.test(value ?? '')) throw new ToolError('set_volume needs a value from 0 to 100.');
+      if (action === 'play_track' && !/^\d{1,4}$/.test(value ?? '')) throw new ToolError('play_track needs a track number (1 = first).');
+      if (action === 'sleep' && !/^\d{1,3}$/.test(value ?? '')) throw new ToolError('sleep needs minutes (0 turns the timer off).');
       if ((action === 'switch_mode' || action === 'select_playlist') && !value) throw new ToolError(`${action} needs a value.`);
-      const now = Date.now();
-      await env.DB.batch([
-        env.DB.prepare('DELETE FROM remote_commands WHERE profile_id = ? AND created_at < ?').bind(profileId, now - COMMAND_TTL_MS),
-        env.DB.prepare('INSERT INTO remote_commands (profile_id, action, value, created_at) VALUES (?, ?, ?, ?)').bind(
-          profileId,
-          action,
-          value ?? null,
-          now,
-        ),
-      ]);
+      await queue(action, value ?? null);
       return reply(`Sent "${action}${value ? ` ${value}` : ''}". The tab applies it within a few seconds; player_status shows the result.`);
+    }),
+  );
+
+  server.registerTool(
+    'play_now',
+    {
+      title: 'Play something now (demo mode)',
+      description:
+        'Play any YouTube playlist, video or set of videos right away in the listening tab, in demo mode: it plays instead of ' +
+        'the current playlist and does NOT change any saved playlist. Use it for "play this playlist", "play <song name>", ' +
+        '"try this". For a song or artist by name, find its YouTube video link with your web search first. ' +
+        'Picking a saved playlist or control_player stop_demo ends the demo; the person can also press "Save" to keep it ' +
+        '(or you can, with add_playlist).',
+      inputSchema: {
+        link: z.string().max(2000).describe('A YouTube playlist link or id, a video link or id, or several video links separated by commas.'),
+        name: z.string().max(60).optional().describe('What to call it on screen, e.g. the song title.'),
+      },
+    },
+    guard(async ({ link, name }) => {
+      if (!(await listening())) return problem(NOT_LISTENING);
+      const source = normaliseSource(link);
+      if (!source) throw new ToolError('That isn’t a YouTube playlist or video link (or id). Use a link with "list=" or "v=".');
+      const label = name?.trim().slice(0, 60) || 'Demo';
+      await queue('play_now', JSON.stringify({ source, name: label }));
+      return reply(`Playing "${label}" in demo mode within a few seconds. Saved playlists are unchanged.`);
     }),
   );
 }

@@ -151,7 +151,7 @@
         <ol>
           <li><a href="#start">Getting started</a></li>
           <li><a href="#modes">The modes</a></li>
-          <li><a href="#player">The player</a></li>
+          <li><a href="#player">The player &amp; demo mode</a></li>
           <li><a href="#switching">Switching modes</a></li>
           <li><a href="#customize">Customize</a></li>
           <li><a href="#settings">Settings</a></li>
@@ -226,6 +226,19 @@
         <a href="#settings">Settings</a>.
       </p>
 
+      <h3 id="demo">Demo mode — try before you save</h3>
+      <p>
+        Play any YouTube playlist or song <em>without</em> adding it to your playlists. Your saved playlists are never
+        changed by a demo.
+      </p>
+      <ul>
+        <li>In Customize → Playlists, paste a link and press <strong>Try</strong> instead of <em>Add</em>.</li>
+        <li>Or ask your <a href="#ai">AI assistant</a> to play a playlist or a song by name.</li>
+        <li>While it plays, the player shows <strong>Demo</strong>. Press <strong>Save</strong> to keep it as a playlist
+          in this mode, or <strong>Stop</strong> to go back.</li>
+        <li>Picking any playlist or mode also ends the demo. A demo isn't remembered after a reload.</li>
+      </ul>
+
       <h2 id="switching">Switching modes</h2>
       <ul>
         <li>Press a number key <kbd>1</kbd>–<kbd>9</kbd>.</li>
@@ -286,7 +299,8 @@
       <h3>Playlists</h3>
       <ul>
         <li><strong>Add a playlist</strong> to any mode: a name and a YouTube <strong>playlist link</strong>, or one or
-          more <strong>video links</strong> separated by commas.</li>
+          more <strong>video links</strong> separated by commas. <strong>Try</strong> plays it first in
+          <a href="#demo">demo mode</a> without saving.</li>
         <li><strong>Rename</strong>, <strong>relink</strong> or <strong>remove</strong> any playlist — the built-in ones
           too. Leave a built-in playlist's link empty to go back to the site's default.</li>
         <li>The playlist must be <em>Public</em> or <em>Unlisted</em> on YouTube; private ones can't be embedded.</li>
@@ -407,11 +421,13 @@
       <div class="table">
         <table>
           <tbody>
-            <tr><td><code>get_my_vibe</code></td><td>Read your modes, playlists and settings</td></tr>
-            <tr><td><code>update_mode</code>, <code>add_mode</code>, <code>remove_mode</code>, <code>restore_mode</code></td><td>Change names, words, colours, pictures; add, hide or bring back modes</td></tr>
-            <tr><td><code>add_playlist</code>, <code>update_playlist</code></td><td>Add, rename, relink or remove playlists</td></tr>
+            <tr><td><code>get_my_vibe</code></td><td>Read your modes, playlists, settings and what you changed</td></tr>
+            <tr><td><code>update_mode</code></td><td>Everything in Customize: name, short name, status line, description, quotes, ticker, stats, status bar, colours, atmosphere layers, icon, heading font, picture, hidden</td></tr>
+            <tr><td><code>add_mode</code>, <code>remove_mode</code>, <code>restore_mode</code>, <code>reset_mode</code>, <code>move_mode</code></td><td>New mode (a copy, or blank), delete, bring back, reset to how it shipped, reorder</td></tr>
+            <tr><td><code>add_playlist</code>, <code>update_playlist</code></td><td>Create (save) a playlist; rename, relink or remove one</td></tr>
+            <tr><td><code>play_now</code></td><td>Play any playlist or song right now in <a href="#demo">demo mode</a> — nothing is saved</td></tr>
             <tr><td><code>set_preferences</code></td><td>Animations, ambient effects, clock, status readouts, quotes</td></tr>
-            <tr><td><code>player_status</code>, <code>control_player</code></td><td>See what's playing; play, pause, next, previous, mute, volume, switch mode, pick a playlist</td></tr>
+            <tr><td><code>player_status</code>, <code>control_player</code></td><td>See what's playing; play, pause, next, previous, a track by number, mute, volume, shuffle, repeat, sleep timer, switch mode, pick a playlist, stop a demo</td></tr>
           </tbody>
         </table>
       </div>
@@ -429,9 +445,11 @@
 
       <h3>Things to ask</h3>
       <ul>
-        <li>"Switch Vibe Mode to the train and play something for a night journey."</li>
-        <li>"Make me a Hostel mode with dark green colours and add this playlist: …"</li>
-        <li>"What's playing on Vibe Mode? Skip it and turn the volume down to 30."</li>
+        <li>"Play the song Tum Dil Ki Dhadkan Mein." — played in demo mode; your playlists stay as they are.</li>
+        <li>"Play this playlist: https://youtube.com/playlist?list=…" — demo mode too.</li>
+        <li>"Create a new playlist called Night Drive in Cab Wala with these songs: …" — saved for good.</li>
+        <li>"Make me a Hostel mode: blank, dark green, the moon icon, serif headings, haze on, and put it first."</li>
+        <li>"Switch Vibe Mode to the train, shuffle on, and stop the music in 45 minutes."</li>
       </ul>
       <p class="muted">
         For AI tools: a machine-readable summary is at <a href="/llms.txt">/llms.txt</a>.

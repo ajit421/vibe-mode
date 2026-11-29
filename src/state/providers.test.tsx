@@ -426,6 +426,20 @@ describe('an AI assistant driving the player', () => {
     await settle(5000);
     expect(ctx.vibe!.theme.id).toBe('office');
 
+    // Demo mode: plays a song without saving it; the report says so; picking a playlist ends it.
+    const saved = JSON.stringify(ctx.vibe!.exportSettings());
+    const selected = ctx.vibe!.playlist?.id;
+    server.queued.push({ action: 'play_now', value: JSON.stringify({ source: 'dQw4w9WgXcQ', name: 'Tum Dil Ki Dhadkan Mein' }) });
+    await settle(5000);
+    expect(ctx.player!.demo).toEqual({ name: 'Tum Dil Ki Dhadkan Mein', source: 'dQw4w9WgXcQ' });
+    expect(JSON.stringify(ctx.vibe!.exportSettings())).toBe(saved); // no playlist added or changed
+    expect(ctx.vibe!.playlist?.id).toBe(selected);
+    await settle(4500);
+    expect(server.reported[server.reported.length - 1]).toMatchObject({ demo: 'Tum Dil Ki Dhadkan Mein' });
+    server.queued.push({ action: 'select_playlist', value: selected! }); // the same playlist still ends the demo
+    await settle(5000);
+    expect(ctx.player!.demo).toBeNull();
+
     act(() => ctx.sync!.setRemoteControl(false));
     const before = server.calls.length;
     await settle(10_000);
