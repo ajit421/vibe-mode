@@ -9,11 +9,9 @@ import {
   diffUploads,
   fingerprint,
   isEmptyBackup,
-  parseSyncLink,
   readRecord,
   safeAccount,
   splitBackup,
-  syncLink,
   writeRecord,
   type Account,
   type SyncRecord,
@@ -24,7 +22,6 @@ import {
   googleSignIn,
   googleStatus,
   loadProfile,
-  mintKey,
   saveProfile,
   saveUpload,
   signOutOthers,
@@ -39,7 +36,6 @@ const SAVE_DELAY_MS = 2_000;
 const REMOTE_KEY = 'vibe-mode.remoteControl';
 /** Coming back to the tab re-checks the cloud copy at most this often. */
 const PULL_INTERVAL_MS = 30_000;
-const NEEDS_GOOGLE = 'Sign in with Google to keep saving your modes to the cloud.';
 
 /** The Client ID, asked once per page (it doesn't change while the page is open). */
 let clientIdOnce: Promise<string | null> | null = null;
@@ -61,8 +57,8 @@ let clientIdOnce: Promise<string | null> | null = null;
  *  - What was last saved is fingerprinted in localStorage (`vibe-mode.sync`),
  *    shared by every tab, so one tab's save isn't repeated by the others and
  *    a change made offline is still sent after a reload.
- *  - A browser with a cloud copy from before Google sign-in keeps its key; the
- *    server answers 403 `google` until it signs in, which links that copy.
+ *  - Another browser or device gets the same modes by signing in with Google
+ *    there: each holds its own device key. There is no pairing link.
  *
  * shortcut: whole-record last-write-wins between devices; two devices editing
  * within the same few seconds keep only the later save. Per-field merging
@@ -104,7 +100,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const next = readRecord();
       setRecord(next);
       if (!next.key) setStatus('signed-out');
-      else if (next.account) setStatus((now) => (now === 'signed-out' || now === 'needs-google' ? 'saved' : now));
+      else if (next.account) setStatus((now) => (now === 'signed-out' ? 'saved' : now));
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -145,19 +141,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     [report],
   );
 
-  /** 403 { google }: this browser's cloud copy is from before Google sign-in. */
-  const needsGoogle = useCallback((result: ApiResult<unknown>) => {
-    if (result.ok || result.status !== 403 || !result.body?.google) return false;
-    setStatus('needs-google');
-    setMessage(NEEDS_GOOGLE);
-    return true;
-  }, []);
-
   /** Lays a cloud copy over this browser. */
   const adopt = useCallback(
     (profile: Profile, key: string) => {
       adopting.current = profile.version;
-      store({ ...readRecord(), key, account: safeAccount(profile.account), off: false, version: profile.version });
+      store({ ...readRecord(), key, account: safeAccount(profile.account), version: profile.version });
       // Forced to a full backup: a stored `kind: 'mode'` must not turn this
       // into "add a shared mode".
       importSettings({ ...(profile.data as object), app: 'vibe-mode', kind: 'backup', uploads: profile.uploads });
@@ -178,7 +166,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const save = useCallback(
     async (force = false): Promise<boolean> => {
       window.clearTimeout(timer.current);
-      // A forced save (a link needs the cloud copy current) waits for the
+      // A forced save (sign-in, sign-out) waits for the
       // autosave in flight instead of failing silently.
       while (saving.current && force) await saveDone.current;
       if (saving.current) {
@@ -187,8 +175,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       }
       let rec = readRecord();
       // Not signed in: nothing goes to the cloud. Modes stay in this browser.
-      // A key with no account yet (a copy from before Google, or a browser
-      // signed in before accounts were recorded) is confirmed by a load first
+      // A key with no account yet (a browser signed in before accounts were
+      // recorded) is confirmed by a load first
       // (`start` → `pull`), not by a save on every change; forced saves come
       // right after a sign-in, which sets the account.
       if (!rec.key || (!rec.account && !force)) return true;
@@ -213,7 +201,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         if (rec.data !== dataPrint) {
           const result = await saveProfile(key, data);
           if (superseded()) return false;
-          if (needsGoogle(result)) return false;
           if (!result.ok && result.status === 401) {
             forget(); // signed out from another device
             return false;
@@ -234,7 +221,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         for (const id of put) {
           const result = await saveUpload(key, id, uploads[id]);
           if (superseded()) return false;
-          if (needsGoogle(result)) return false;
           if (!result.ok) {
             if (result.status === 401) forget();
             else report(result);
@@ -249,7 +235,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         for (const id of remove) {
           const result = await deleteUpload(key, id);
           if (superseded()) return false;
-          if (needsGoogle(result)) return false;
           if (!result.ok) {
             // As for the uploads above: a revoked key is signed out, not "saved".
             if (result.status === 401) forget();
@@ -276,7 +261,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [unsaved, report, forget, store, needsGoogle],
+    [unsaved, report, forget, store],
   );
 
   const pull = useCallback(async () => {
@@ -292,10 +277,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
     // A refusal is about the key, whatever happened here meanwhile — handled
     // before the staleness check below, or a browser with unsent changes (a
-    // copy from before Google always has some) would never hear it.
+    // change made offline) would never hear it.
     if (!result.ok) {
       if (readRecord().key !== rec.key) return;
-      if (needsGoogle(result)) return; // kept: signing in with Google links this copy
       if (result.status === 401) forget();
       else report(result);
       return;
@@ -311,33 +295,24 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     // Unchanged since this browser last saw it: nothing to lay over.
     if (result.body.version !== rec.version) adopt(result.body, rec.key);
     else setStatus('saved');
-  }, [adopt, forget, report, save, unsaved, store, needsGoogle]);
+  }, [adopt, forget, report, save, unsaved, store]);
 
-  /* ── A sync link opened on this device (`#sync=…`) ─────────────────────── */
-  const [incoming, setIncoming] = useState<string | null>(() => parseSyncLink(window.location.hash));
-
-  const adoptLink = useCallback(
-    async (input: string, welcome = 'Signed in. Your modes from the other device are here.'): Promise<boolean> => {
-      const key = parseSyncLink(input);
-      if (!key) {
-        setMessage('That isn’t a sync link. Copy the whole link from your other device.');
-        return false;
-      }
+  /** Loads the account's cloud copy over this browser, under the key a sign-in just minted. */
+  const loadAccount = useCallback(
+    async (key: string, welcome: string): Promise<boolean> => {
       setStatus('saving');
       const result = await loadProfile(key);
       ready.current = true;
       if (!result.ok) {
-        setStatus(readRecord().key ? (readRecord().account ? 'saved' : 'needs-google') : 'signed-out');
-        if (result.status === 401) setMessage('That link doesn’t work any more. Make a new one on your other device.');
-        else if (result.status === 403) setMessage('That link is from before Google sign-in. Sign in with Google there, then make a new link.');
-        else report(result);
+        setStatus(readRecord().key ? 'saved' : 'signed-out');
+        refuse(result);
         return false;
       }
       adopt(result.body, key);
       toast(welcome, 'SYNC');
       return true;
     },
-    [adopt, report, toast],
+    [adopt, refuse, toast],
   );
 
   const start = useCallback(() => {
@@ -360,18 +335,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
   }, [pull, save, unsaved]);
 
-  // First load. A sync link is taken out of the address bar at once, so it
-  // never lands in history, a bookmark or a screenshot.
+  // First load.
   useEffect(() => {
-    if (incoming) {
-      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
-      // A browser with nothing of its own just takes it; otherwise ask first.
-      if (latest.current.empty && !readRecord().key) {
-        setIncoming(null);
-        void adoptLink(incoming).then((ok) => ok && track('sign_in', 'sync link'));
-      }
-      return;
-    }
     start();
     // Runs once, on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -442,25 +407,25 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         refuse(result);
         return false;
       }
-      const { key, created, linked, same, version } = result.body;
+      const { key, created, same, version } = result.body;
       const account = safeAccount(result.body.account);
       const who = account?.email ?? account?.name ?? 'your Google account';
       setMessage(null);
 
-      if (same || linked) {
-        // Already this account, or this browser's older cloud copy was linked to it.
+      if (same) {
+        // Already this account.
         store({ ...readRecord(), account });
         ready.current = true;
         setStatus('saving');
         void save(true);
-        toast(linked ? `Signed in as ${who}. Your cloud copy is now part of your account.` : `You’re signed in as ${who}.`, 'SYNC');
+        toast(`You’re signed in as ${who}.`, 'SYNC');
         track('sign_in', 'google');
         return true;
       }
       if (!key) return false;
       if (created) {
         // A new account, made from this browser's modes: they are what is saved.
-        store({ key, account, data: fingerprint(dataJson), uploads: {}, version: version ?? null, off: false });
+        store({ key, account, data: fingerprint(dataJson), uploads: {}, version: version ?? null });
         ready.current = true;
         void save(true); // pictures follow
         toast(`Signed in as ${who}. Your modes are saved to your account.`, 'SYNC');
@@ -469,14 +434,14 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       }
       // The account already has modes.
       if (empty) {
-        const ok = await adoptLink(key, `Signed in as ${who}. Your modes are here.`);
+        const ok = await loadAccount(key, `Signed in as ${who}. Your modes are here.`);
         if (ok) track('sign_in', 'google');
         return ok;
       }
       setChoice({ key, account });
       return false;
     },
-    [adoptLink, refuse, save, store, toast],
+    [loadAccount, refuse, save, store, toast],
   );
 
   /** The dialog's answer. Load = the account's modes replace this browser's; keep = the reverse. */
@@ -494,38 +459,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         // doesn't have — left alone, they held the picture budget for good.
         const cloud = await loadProfile(pending.key);
         const stale = cloud.ok ? Object.fromEntries(Object.keys(cloud.body.uploads ?? {}).map((id) => [id, ''])) : {};
-        store({ key: pending.key, account: pending.account, data: null, uploads: stale, version: null, off: false });
+        store({ key: pending.key, account: pending.account, data: null, uploads: stale, version: null });
         ready.current = true;
         await save(true);
         toast(`Signed in as ${who}. This browser’s modes are now your account’s.`, 'SYNC');
       } else {
-        await adoptLink(pending.key, `Signed in as ${who}. Your modes are here.`);
+        await loadAccount(pending.key, `Signed in as ${who}. Your modes are here.`);
       }
       track('sign_in', 'google');
     },
-    [adoptLink, save, store, toast],
+    [loadAccount, save, store, toast],
   );
 
   /* ── Actions for the Account panel ─────────────────────────────────────── */
-
-  /** A fresh device key for this account — for a sync link. */
-  const mint = useCallback(async (): Promise<string | null> => {
-    if (!readRecord().account) return null;
-    // The other device should get what is here now.
-    if (unsaved(readRecord()) && !(await save(true))) return null;
-    const result = await mintKey(readRecord().key as string);
-    if (!result.ok) {
-      if (!needsGoogle(result)) report(result);
-      return null;
-    }
-    return result.body.key;
-  }, [save, unsaved, report, needsGoogle]);
-
-  const createLink = useCallback(async () => {
-    const key = await mint();
-    if (key) track('sync_link_made');
-    return key ? syncLink(key) : null;
-  }, [mint]);
 
   const refresh = useCallback(() => {
     const rec = readRecord();
@@ -559,7 +505,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     if (!key) return false;
     const result = await signOutOthers(key);
     if (!result.ok) {
-      if (!needsGoogle(result)) report(result);
+      report(result);
       return false;
     }
     toast(
@@ -568,7 +514,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     );
     track('sign_out_others');
     return true;
-  }, [report, toast, needsGoogle]);
+  }, [report, toast]);
 
   const leaveCloud = useCallback(() => {
     window.clearTimeout(timer.current);
@@ -610,12 +556,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       message,
       savedAt,
       account: record.key ? record.account : null,
-      hasKey: record.key !== null,
       googleClientId,
       continueWithGoogle,
       signOut,
-      createLink,
-      adoptLink,
       signOutOtherDevices,
       deleteCloudCopy,
       leaveCloud,
@@ -632,8 +575,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       googleClientId,
       continueWithGoogle,
       signOut,
-      createLink,
-      adoptLink,
       signOutOtherDevices,
       deleteCloudCopy,
       leaveCloud,
@@ -646,39 +587,6 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   return (
     <SyncContext.Provider value={value}>
       {children}
-      <Modal
-        open={incoming !== null}
-        onClose={() => {
-          setIncoming(null);
-          start();
-        }}
-        title="Load your modes from another device?"
-        description="This browser already has modes of its own. Loading replaces them with the ones from the link."
-      >
-        <div className="flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            className="rounded-lg border border-line px-4 py-2 text-sm text-ink hover:border-primary/60"
-            onClick={() => {
-              setIncoming(null);
-              start();
-            }}
-          >
-            Keep this browser’s
-          </button>
-          <button
-            type="button"
-            className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-canvas hover:brightness-110"
-            onClick={() => {
-              const key = incoming;
-              setIncoming(null);
-              if (key) void adoptLink(key).then((ok) => ok && track('sign_in', 'sync link'));
-            }}
-          >
-            Load them
-          </button>
-        </div>
-      </Modal>
       <Modal
         open={choice !== null}
         // Closing without choosing means the usual thing a sign-in does: load the account.

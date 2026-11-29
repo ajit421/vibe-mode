@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFERENCES, type VibeBackup } from '@/state/vibe-context';
 import { EMPTY_CUSTOMIZATION } from '@/themes/customize';
-import { diffUploads, fingerprint, isEmptyBackup, newSyncKey, parseSyncLink } from './sync';
-
-const KEY = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJ0123456'; // 43 chars
+import { diffUploads, fingerprint, isEmptyBackup, isSyncKey, newSyncKey } from './sync';
 
 const backup = (patch: Partial<VibeBackup> = {}): VibeBackup => ({
   app: 'vibe-mode',
@@ -16,19 +14,10 @@ const backup = (patch: Partial<VibeBackup> = {}): VibeBackup => ({
   ...patch,
 });
 
-describe('sync links', () => {
-  it('reads the key from a link or a bare code, and nothing else', () => {
-    expect(parseSyncLink(`https://vibe-mode.pages.dev/#sync=${KEY}`)).toBe(KEY);
-    expect(parseSyncLink(`  ${KEY}  `)).toBe(KEY);
-    expect(parseSyncLink(`https://vibe-mode.pages.dev/?sync=${KEY}`)).toBeNull(); // query, not fragment
-    expect(parseSyncLink(`#sync=${KEY}x`)).toBeNull();
-    expect(parseSyncLink('#sync=short')).toBeNull();
-    expect(parseSyncLink('')).toBeNull();
-  });
-
+describe('device keys', () => {
   it('makes keys the server accepts', () => {
     const key = newSyncKey();
-    expect(parseSyncLink(key)).toBe(key);
+    expect(isSyncKey(key)).toBe(true);
     expect(newSyncKey()).not.toBe(key);
   });
 });

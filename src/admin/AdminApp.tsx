@@ -72,7 +72,7 @@ interface Totals {
   data_bytes: number;
   listening: number;
   queued_commands: number;
-  /** Anonymous tabs playing music right now (functions/api/listen.ts). */
+  /** Signed-in tabs playing music right now (functions/api/listen.ts). */
   playing_now: number;
   /** Tabs that opened the site (functions/api/visit.ts): today (UTC), last 7 and 30 days. */
   visits_day: number;
@@ -85,7 +85,7 @@ interface Count {
   n: number;
 }
 
-/** An anonymous tab playing music: no name, no profile — see src/components/Analytics.tsx. */
+/** A signed-in tab playing music, shown without its account — see src/components/Analytics.tsx. */
 interface Playing {
   mode: string;
   mode_name: string | null;
@@ -100,8 +100,7 @@ interface Playing {
 
 interface Visitor {
   id: string;
-  username: string | null;
-  /** The linked Google account's email, if any. */
+  /** The Google account's email. */
   google: string | null;
   created_at: number;
   version: number;
@@ -133,7 +132,7 @@ interface Overview {
   totals: Totals;
   visitors: Visitor[];
   more: boolean;
-  listening: { profile_id: string; username: string | null; state: NowPlaying; seen_at: number }[];
+  listening: { profile_id: string; google: string | null; state: NowPlaying; seen_at: number }[];
   defaults: { kind: string; id: string; value: string }[];
   playing: Playing[];
   visits: {
@@ -145,10 +144,9 @@ interface Overview {
     country: Count[];
   };
   engagement: Engagement;
-  /** Page speed and returning visitors (migrations/0012_insights.sql). Absent from an older API. */
+  /** Page speed (migrations/0012_insights.sql). Absent from an older API. */
   insights?: {
     speed: { name: string; n: number; load_ms: number | null; lcp_ms: number | null }[];
-    returning: { seen_week: number; returning_week: number; new_week: number; remembered: number; avg_days_month: number };
   };
 }
 
@@ -195,9 +193,8 @@ interface Detail {
   created_at: number;
   version: number;
   data: unknown;
-  login: { username: string; created_at: number } | null;
   google: { email: string | null; created_at: number } | null;
-  /** Present while the person leaves "Link my activity" on (migrations/0009_account_activity.sql). */
+  /** Their visits and listening (migrations/0009_account_activity.sql). */
   activity: {
     visits: (SessionRow & { events: { name: string; detail: string; n: number }[] })[];
     songs: { name: string; mode: string | null; ms: number }[];
@@ -206,7 +203,6 @@ interface Detail {
     perDay: { day: string; ms: number }[];
   };
   devices: number[];
-  passkeys: { credential_id: string; transports: unknown; created_at: number }[];
   uploads: { mode_id: string; still: string }[];
   remote: { state: NowPlaying; seen_at: number } | null;
   commands: { action: string; value: string | null; created_at: number }[];
@@ -283,13 +279,8 @@ const USES: Record<string, string> = {
   download: 'Downloaded a file',
   reset_everything: 'Reset everything',
   sign_in: 'Signed in',
-  google_linked: 'Connected a Google account',
   sign_out: 'Signed out',
-  sync_link_made: 'Made a sync link',
-  ai_link_made: 'Made an AI assistant link',
   ai_control: 'Let AI control a tab',
-  passkey_added: 'Added a passkey',
-  password_set: 'Set or changed a password',
   sign_out_others: 'Signed out other devices',
   cloud_deleted: 'Deleted the cloud copy',
   install: 'Install as an app',
@@ -729,7 +720,7 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: (reason?: s
               head={['Mode', 'Playlist', 'Song', 'On', 'Where', 'Heard']}
               empty={
                 data.playing.length === 0
-                  ? 'Nobody is playing music right now. Browsers that send a privacy signal and haven’t allowed stats aren’t counted.'
+                  ? 'Nobody signed in is playing music right now. Visitors who aren’t signed in are never counted.'
                   : undefined
               }
             >
@@ -757,7 +748,7 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: (reason?: s
                 <tr key={row.profile_id}>
                   <td className={TD}>
                     <button type="button" className="text-sky-400 hover:underline" onClick={() => setSelected(row.profile_id)}>
-                      {row.username ?? shortId(row.profile_id)}
+                      {row.google ?? shortId(row.profile_id)}
                     </button>
                   </td>
                   <td className={TD}>{row.state.modeName ?? '—'}</td>
@@ -819,28 +810,13 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: (reason?: s
       {tab === 'visitors' && data && t && (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <Stat label="Cloud copies" value={t.visitors} hint={`${t.new_day} new in 24 h · ${t.new_week} in 7 days`} />
+            <Stat label="Accounts" value={t.visitors} hint={`${t.new_day} new in 24 h · ${t.new_week} in 7 days`} />
             <Stat label="Changed something" value={t.active_day} hint={`last 24 h · ${t.active_week} in 7 days`} />
             <Stat label="Google accounts" value={t.google} hint="signed in with Google" />
-            <Stat label="Devices signed in" value={t.devices} hint="browsers, links, AI apps" />
+            <Stat label="Devices signed in" value={t.devices} hint="browsers and AI apps" />
             <Stat label="Pictures" value={t.uploads} hint={bytes(t.upload_bytes)} />
             <Stat label="Saved settings" value={bytes(t.data_bytes)} hint="all visitors, text only" />
           </div>
-
-          {data.insights && (
-            <Section title="Returning visitors · only browsers that allowed it">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Stat label="Seen, 7 days" value={data.insights.returning.seen_week} />
-                <Stat label="Came back" value={data.insights.returning.returning_week} hint="seen on 2+ days" />
-                <Stat label="New this week" value={data.insights.returning.new_week} />
-                <Stat
-                  label="Days per visitor"
-                  value={data.insights.returning.avg_days_month.toFixed(1)}
-                  hint={`last 30 days · ${data.insights.returning.remembered} remembered in all`}
-                />
-              </div>
-            </Section>
-          )}
 
           <Section
             title="Visitors"
@@ -856,8 +832,8 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: (reason?: s
                 <input
                   className={INPUT}
                   type="search"
-                  aria-label="Find a visitor by username, Google email or id"
-                  placeholder="Username, email or id"
+                  aria-label="Find a visitor by Google email or id"
+                  placeholder="Email or id"
                   value={query}
                   onChange={(event) => setQuery(event.currentTarget.value)}
                 />
@@ -875,7 +851,7 @@ function Dashboard({ token, onSignOut }: { token: string; onSignOut: (reason?: s
                 <tr key={visitor.id} className="hover:bg-zinc-900/60">
                   <td className={TD}>
                     <button type="button" className="text-sky-400 hover:underline" onClick={() => setSelected(visitor.id)}>
-                      {visitor.google ?? visitor.username ?? <span className="font-mono">{shortId(visitor.id)}</span>}
+                      {visitor.google ?? <span className="font-mono">{shortId(visitor.id)}</span>}
                     </button>
                     {visitor.seen_at && now - visitor.seen_at < 45_000 && (
                       <span className="ml-2 rounded bg-emerald-500/15 px-1.5 py-0.5 text-xs text-emerald-400">live</span>
@@ -1188,8 +1164,8 @@ function ActivityListening({ activity }: { activity: Detail['activity'] }) {
 
 /**
  * Everything that happened on one account, newest first: the account's own
- * milestones (joined, devices, passkeys, password, Google) and each linked
- * visit with the features used in it.
+ * milestones (joined, devices, Google) and each visit with the features
+ * used in it.
  */
 function History({ detail, now }: { detail: Detail; now: number }) {
   const uses = (events: { name: string; detail: string; n: number }[]) =>
@@ -1198,9 +1174,7 @@ function History({ detail, now }: { detail: Detail; now: number }) {
   const entries: { at: number; what: string; detail: string; extra?: string }[] = [
     { at: detail.created_at, what: 'Joined', detail: 'First cloud save' },
     { at: detail.version, what: 'Last change', detail: 'Their modes, playlists or settings were saved' },
-    ...detail.devices.map((at) => ({ at, what: 'Device signed in', detail: 'A browser, sync link, sign-in or AI link' })),
-    ...detail.passkeys.map((passkey) => ({ at: passkey.created_at, what: 'Passkey added', detail: '' })),
-    ...(detail.login ? [{ at: detail.login.created_at, what: 'Password set', detail: detail.login.username }] : []),
+    ...detail.devices.map((at) => ({ at, what: 'Device signed in', detail: 'A browser or AI app signed in' })),
     ...(detail.google ? [{ at: detail.google.created_at, what: 'Google connected', detail: detail.google.email ?? '' }] : []),
     ...detail.activity.visits.map((visit) => ({
       at: visit.started_at,
@@ -1222,8 +1196,7 @@ function History({ detail, now }: { detail: Detail; now: number }) {
     <Section title="History">
       {detail.activity.visits.length === 0 && (
         <p className="text-sm text-zinc-500">
-          No linked visits yet. They appear once this person visits with “Link my activity to my account” on (the
-          default) — visits from before that, or with it off, stay anonymous.
+          No visits recorded yet. They appear as this person uses the site while signed in.
         </p>
       )}
       <Table head={['When', 'What', 'Details']}>
@@ -1277,7 +1250,7 @@ function VisitorDetail({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-zinc-50">
-            {detail?.google?.email ?? detail?.login?.username ?? 'Visitor'}
+            {detail?.google?.email ?? 'Visitor'}
           </h1>
           <p className="font-mono text-xs text-zinc-500">{id}</p>
         </div>

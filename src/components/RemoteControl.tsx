@@ -10,8 +10,10 @@ const POLL_MS = 4_000;
 
 /**
  * Lets an AI assistant drive the player in this tab, through the MCP server
- * (server/mcp.ts → `control_player`). Only while the listener switched it on
- * in Customize — until then it does nothing and costs nothing.
+ * (server/mcp.ts → `control_player`). Only while a signed-in listener switched
+ * it on in the Account panel — until then it does nothing and costs nothing.
+ * A refused poll (the key was signed out elsewhere) switches it off for good,
+ * rather than spending a request every few seconds on a key that is gone.
  *
  * Each poll reports what's playing (only when that changed), runs the queued
  * commands in order, and reloads the cloud copy when an assistant changed
@@ -19,12 +21,12 @@ const POLL_MS = 4_000;
  * works once they've interacted with the page, as browsers require.
  */
 export function RemoteControl() {
-  const { remoteControl, refresh } = useSync();
+  const { remoteControl, setRemoteControl, refresh } = useSync();
   const player = usePlayer();
   const { theme, playlist, playlists, allThemes, selectTheme, selectPlaylist } = useVibe();
 
-  const latest = useRef({ player, theme, playlist, playlists, allThemes, selectTheme, selectPlaylist, refresh });
-  latest.current = { player, theme, playlist, playlists, allThemes, selectTheme, selectPlaylist, refresh };
+  const latest = useRef({ player, theme, playlist, playlists, allThemes, selectTheme, selectPlaylist, refresh, setRemoteControl });
+  latest.current = { player, theme, playlist, playlists, allThemes, selectTheme, selectPlaylist, refresh, setRemoteControl };
 
   useEffect(() => {
     if (!remoteControl) return;
@@ -63,6 +65,11 @@ export function RemoteControl() {
         };
         const snapshot = JSON.stringify(state);
         const result = await pollRemote(key, snapshot === reported ? undefined : state);
+        if (!result.ok && (result.status === 401 || result.status === 403)) {
+          latest.current.setRemoteControl(false);
+          latest.current.refresh(); // its own load hears the 401 and signs this browser out
+          return;
+        }
         if (result.ok) {
           reported = snapshot;
           for (const command of result.body.commands) {

@@ -1,18 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import {
-  Bot,
-  Check,
-  Cloud,
-  CloudOff,
-  Copy,
-  Link2,
-  LogOut,
-  MonitorSmartphone,
-  RefreshCw,
-  Sparkles,
-  TriangleAlert,
-  UserRound,
-} from 'lucide-react';
+import { Bot, Check, Cloud, CloudOff, Copy, LogOut, MonitorSmartphone, RefreshCw, UserRound } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Switch } from '@/components/ui/Switch';
 import { ConfirmButton, SMALL_BUTTON } from '@/components/ui/ConfirmButton';
@@ -37,17 +24,12 @@ const PERKS: { icon: ReactNode; title: string; text: string }[] = [
   {
     icon: <MonitorSmartphone />,
     title: 'Every device',
-    text: 'Sign in on your phone and laptop — the same modes on both.',
+    text: 'Sign in with Google on any phone, laptop or browser — the same modes on all of them.',
   },
   {
     icon: <Bot />,
     title: 'Your AI assistant',
     text: 'Let Claude or ChatGPT switch modes and play music for you.',
-  },
-  {
-    icon: <Link2 />,
-    title: 'One-tap links',
-    text: 'Send a link that signs another device straight in.',
   },
 ];
 
@@ -67,7 +49,7 @@ export function AccountPanel({ open, onClose }: AccountPanelProps) {
       description={
         account
           ? 'Cloud save, your devices and your AI assistant.'
-          : 'Free, with your Google account. Everything else keeps working without it.'
+          : 'Free, with your Google account. Without it, music and your modes work in this browser only, and nothing is sent anywhere.'
       }
     >
       {sync.message && (
@@ -91,13 +73,6 @@ function SignedOut() {
 
   return (
     <div className="flex flex-col gap-5">
-      {sync.status === 'needs-google' && (
-        <p className="flex items-start gap-2 rounded-xl border border-primary/40 bg-primary/10 p-3 text-sm text-ink">
-          <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-          This browser has a cloud copy from before Google sign-in. Sign in to keep it — your modes come with you.
-        </p>
-      )}
-
       {/* One per row, each on a faint card like the switches in Settings —
           a list to read down, not a grid of tiles to scan across. */}
       <ul className="flex flex-col gap-2">
@@ -131,8 +106,8 @@ function SignedOut() {
           </div>
         )}
         <p className="max-w-sm text-center text-xs text-muted">
-          We get your name, email and photo — nothing else. Your modes stay in this browser if you
-          don’t sign in.{' '}
+          We get your name, email and photo. Signed in, your modes and how you use the site are kept
+          with your account.{' '}
           <a className="underline hover:text-ink" href="/privacy" target="_blank" rel="noopener">
             Privacy
           </a>
@@ -153,7 +128,6 @@ function SignedIn() {
   const sync = useSync();
   const { push } = useToast();
   const account = sync.account!;
-  const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const mcp = `${window.location.origin}/mcp`;
@@ -211,37 +185,16 @@ function SignedIn() {
       {/* ── Devices ─────────────────────────────────────────────────────── */}
       <Group title="Your devices" icon={<MonitorSmartphone />}>
         <p className="text-xs text-muted">
-          Sign in with Google on any device to get these modes there. A one-tap link signs a device in
-          without it — send it only to yourself.
+          Sign in with Google on any other phone, laptop or browser to get these modes there.
         </p>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            className={SMALL_BUTTON}
-            disabled={busy}
-            onClick={() => run(async () => setLink(await sync.createLink()))}
-          >
-            <Link2 className="size-3.5" />
-            Link another device
-          </button>
-          <ConfirmButton
-            label="Sign out other devices"
-            confirmLabel="Sure? Sign them all out"
-            icon={<LogOut className="size-3.5" />}
-            disabled={busy}
-            onConfirm={() => run(sync.signOutOtherDevices)}
-          />
-        </div>
-        {link && (
-          <div className="flex flex-col gap-1.5">
-            <CopyField value={link} label="Link for your other device" copied={copied === 'link'} onCopy={() => copy(link, 'link')} />
-            <p className="flex items-start gap-1.5 text-xs text-muted">
-              <TriangleAlert className="mt-px size-3.5 shrink-0 text-primary" />
-              Anyone with this link can open your account. If it went somewhere it shouldn’t, use “Sign out
-              other devices”.
-            </p>
-          </div>
-        )}
+        <ConfirmButton
+          label="Sign out other devices"
+          confirmLabel="Sure? Sign them all out"
+          icon={<LogOut className="size-3.5" />}
+          disabled={busy}
+          className="self-start"
+          onConfirm={() => run(sync.signOutOtherDevices)}
+        />
       </Group>
 
       {/* ── AI assistant ────────────────────────────────────────────────── */}

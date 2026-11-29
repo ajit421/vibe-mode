@@ -26,7 +26,7 @@ interface TopBarProps {
 }
 
 export function TopBar({ onOpenSettings, onOpenShortcuts, onOpenCustomize, onOpenAccount }: TopBarProps) {
-  const { account, status } = useSync();
+  const { account } = useSync();
   const { theme, hasEntered, setSelectorOpen, leaveToLanding, preferences } = useVibe();
   const Icon = theme.icon;
   // Ticks once a minute: the readout has no seconds, so a 1s interval would be
@@ -179,9 +179,6 @@ export function TopBar({ onOpenSettings, onOpenShortcuts, onOpenCustomize, onOpe
                 <UserRound className="size-4 text-ink/80" aria-hidden="true" />
                 <span className="hidden sm:inline">Sign in</span>
               </>
-            )}
-            {status === 'needs-google' && (
-              <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-primary ring-2 ring-canvas" aria-hidden="true" />
             )}
           </button>
         </div>

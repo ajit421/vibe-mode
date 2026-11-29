@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { base64UrlToBytes, bearer, bytesToBase64Url, hashKey, isStill, newKey, overLimit } from './lib';
+import { bearer, hashKey, isStill, newKey, overLimit } from './lib';
 
 describe('device keys', () => {
   it('accepts only a well-formed Bearer key', () => {
@@ -18,11 +18,6 @@ describe('device keys', () => {
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(await hashKey(key)).toBe(hash);
     expect(await hashKey(newKey())).not.toBe(hash);
-  });
-
-  it('round-trips base64url', () => {
-    const bytes = crypto.getRandomValues(new Uint8Array(33));
-    expect(base64UrlToBytes(bytesToBase64Url(bytes))).toEqual(bytes);
   });
 });
 
