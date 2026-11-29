@@ -150,6 +150,10 @@ describe('what an assistant can change, checked like the Customize panel', () =>
     expect(data.customization.edits.metro.playlistSources).toEqual({});
     updatePlaylist(data, 'metro', 'metro-rush', { remove: true });
     expect(data.customization.edits.metro.removedPlaylists).toEqual(['metro-rush']);
+    expect(overview(data).modes.find((mode) => mode.id === 'metro')!.removedPlaylists).toEqual(['metro-rush']);
+    updatePlaylist(data, 'metro', 'metro-rush', { restore: true });
+    expect(data.customization.edits.metro.removedPlaylists).toBeUndefined();
+    expect(overview(data).modes.find((mode) => mode.id === 'metro')!.playlists.map((list) => list.id)).toContain('metro-rush');
 
     const own = addPlaylist(data, 'metro', 'Mine', PL);
     updatePlaylist(data, 'metro', own, { remove: true });

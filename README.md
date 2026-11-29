@@ -211,11 +211,11 @@ out. "Sign out other devices" revokes it.
 | `get_my_vibe` | Their modes, playlists, preferences and what they changed — call first |
 | `update_mode` | Every Customize field: words, quotes, ticker, stats, status bar, colours, atmosphere layers, icon, heading font, picture, hidden |
 | `add_mode` (copy or `blank`) / `remove_mode` / `restore_mode` / `reset_mode` / `move_mode` | Add, delete, bring back, reset, reorder modes |
-| `add_playlist` / `update_playlist` | Create (save), rename, relink, remove playlists |
+| `add_playlist` / `update_playlist` | Create (save), rename, relink, remove, restore playlists |
 | `play_now` | Play any playlist, video or song **in demo mode** — nothing saved |
 | `set_preferences` | Motion, ambient, clock, readouts, quotes |
 | `my_listening` | The person's own listening history: top songs/modes/playlists, minutes per day, listening hours (UTC), pauses, skips, skipped songs, stalls, offline, errors |
-| `player_status` / `control_player` | What's playing; play, pause, next, previous, play_track, mute, unmute, set_volume, shuffle, repeat, sleep, switch_mode, select_playlist, stop_demo |
+| `player_status` / `control_player` | What's playing and the playlist's track titles; play, pause, next, previous, play_track, seek, retry, mute, unmute, set_volume, shuffle, repeat, sleep, switch_mode, select_playlist, stop_demo |
 
 **Demo mode** (`demo` in `PlayerProvider`): a source played instead of the
 selected playlist, kept only in that tab's memory — never in storage or the

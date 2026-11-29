@@ -162,6 +162,8 @@ export function overview(data: VibeData) {
             })),
           ...(data.customPlaylists[id] ?? []).map((playlist) => ({ id: playlist.id, name: playlist.name, link: 'yours' })),
         ],
+        // Built-in playlists taken out of this mode: update_playlist with restore brings one back.
+        ...(removed.size ? { removedPlaylists: [...removed] } : {}),
       };
     }),
     order: order.length ? order : undefined,
@@ -366,6 +368,8 @@ export interface PlaylistPatch {
   /** A new link; an empty string sends a built-in playlist back to the site's default. */
   link?: string;
   remove?: boolean;
+  /** Puts a removed built-in playlist back in the mode. */
+  restore?: boolean;
 }
 
 export function updatePlaylist(data: VibeData, modeId: string, playlistId: string, patch: PlaylistPatch): void {
@@ -386,6 +390,11 @@ export function updatePlaylist(data: VibeData, modeId: string, playlistId: strin
   if (patch.remove) {
     edit.removedPlaylists = [...new Set([...(edit.removedPlaylists ?? []), playlistId])];
     return;
+  }
+  if (patch.restore) {
+    const left = (edit.removedPlaylists ?? []).filter((id) => id !== playlistId);
+    if (left.length) edit.removedPlaylists = left;
+    else delete edit.removedPlaylists;
   }
   if (patch.name !== undefined) edit.playlistNames = { ...edit.playlistNames, [playlistId]: patch.name.trim().slice(0, 60) };
   if (patch.link !== undefined) {

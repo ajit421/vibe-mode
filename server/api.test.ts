@@ -1053,6 +1053,27 @@ describe('/mcp — the MCP server for AI assistants', () => {
     ]);
   });
 
+  it('seek and retry need an up-to-date tab; the tab’s track titles let the assistant play a song by name', async () => {
+    const key = newKey();
+    await save(key);
+    // A tab from before seek/retry (demo mode, but no `v: 2`) would drop them: say so.
+    await poll(key, { state: { mode: 'metro', playing: true, demo: null } });
+    expect((await tool(key, 'control_player', { action: 'seek', value: '+30' })).content[0].text).toMatch(/reload/);
+    expect((await tool(key, 'control_player', { action: 'retry' })).content[0].text).toMatch(/reload/);
+
+    await poll(key, { state: { v: 2, mode: 'metro', playing: true, demo: null, tracks: ['First Song', null, 'Third Song'] } });
+    expect((await tool(key, 'player_status')).content[0].text).toContain('"Third Song"');
+    expect((await tool(key, 'control_player', { action: 'seek', value: 'soon' })).isError).toBe(true);
+    await tool(key, 'control_player', { action: 'seek', value: '-15' });
+    await tool(key, 'control_player', { action: 'seek', value: '90' });
+    await tool(key, 'control_player', { action: 'retry' });
+    expect((await poll(key, {})).commands).toEqual([
+      { action: 'seek', value: '-15' },
+      { action: 'seek', value: '90' },
+      { action: 'retry', value: null },
+    ]);
+  });
+
   it('owner link: site-default tools only, checked like the site checks them', async () => {
     const owner = { env: { MCP_ADMIN_TOKEN: OWNER } };
     expect((await rpc('o'.repeat(39) + 'x', 'tools/list', {}, owner)).status).toBe(401);

@@ -4,6 +4,7 @@ import { useVibe } from '@/state/vibe-context';
 import { useSync } from '@/state/sync-context';
 import { pollRemote, type RemoteCommand } from '@/sync/api';
 import { readRecord } from '@/sync/sync';
+import { knownTitle, trackTitle } from '@/music/titles';
 
 /** How often a listening tab checks for commands. Each check is one request against the free 100k/day. */
 const POLL_MS = 4_000;
@@ -60,6 +61,11 @@ export function RemoteControl() {
         const index = Number(value) - 1;
         if (index >= 0 && index < p.trackCount) p.playTrackAt(index);
       } else if (action === 'stop_demo') p.stopDemo();
+      else if (action === 'seek') {
+        // "+30" / "-15" move from where the song is; "90" jumps to 1:30.
+        const amount = Number(value);
+        if (Number.isFinite(amount)) p.seek(Math.max(0, /^[+-]/.test(value ?? '') ? p.progress + amount : amount));
+      } else if (action === 'retry') p.retry();
       else if (action === 'play_now') {
         // Demo mode: plays it without saving anything (server/mcp.ts play_now checked the link).
         try {
@@ -85,7 +91,14 @@ export function RemoteControl() {
       const key = readRecord().key;
       if (key) {
         const { player: p, theme: t, playlist: pl } = latest.current;
+        // Titles of the playlist's opening tracks, so the assistant can play one
+        // by name (play_track takes its number). Looked up once each; a report
+        // only changes — and costs a write — when a new title arrives.
+        const ids = p.trackIds.slice(0, 40);
+        for (const id of ids) void trackTitle(id);
         const state = {
+          // What this tab understands: v2 adds seek and retry (server/mcp.ts V2_ACTIONS).
+          v: 2,
           mode: t.id,
           modeName: t.name,
           playlist: pl?.id ?? null,
@@ -98,6 +111,7 @@ export function RemoteControl() {
           artist: p.track?.author ?? null,
           trackNumber: p.trackCount ? p.trackIndex + 1 : null,
           trackCount: p.trackCount,
+          tracks: ids.map((id) => knownTitle(id)?.slice(0, 80) ?? null),
           volume: p.volume,
           muted: p.isMuted,
           shuffle: p.shuffle,

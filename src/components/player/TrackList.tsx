@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Music4, Play, Volume2 } from 'lucide-react';
 import { usePlayer } from '@/state/player-context';
-import { tidyTrackTitle } from '@/utils/format';
+import { trackTitle } from '@/music/titles';
 import { cn } from '@/utils/cn';
 
 /**
@@ -27,36 +27,13 @@ export function TrackList() {
   const { trackIds, trackIndex, playTrackAt, isPlaying, track } = usePlayer();
   const [titles, setTitles] = useState<Record<string, string>>({});
 
-  // Ids already requested — including the ones that failed, so a dud lookup is
-  // not retried on every scroll.
-  const requested = useRef(new Set<string>());
   const listRef = useRef<HTMLOListElement>(null);
 
-  // A new playlist means a new set of ids; the cache is keyed by id so it stays
-  // valid, but the in-flight guard has to forget ids that are no longer shown.
-  useEffect(() => {
-    requested.current = new Set([...requested.current].filter((id) => trackIds.includes(id)));
-  }, [trackIds]);
-
+  // Looked up through the page-wide cache (src/music/titles.ts), which the
+  // AI's view of the player shares: a title is fetched once, whoever asks first.
   const fetchTitle = useCallback(async (videoId: string) => {
-    if (requested.current.has(videoId)) return;
-    requested.current.add(videoId);
-
-    try {
-      const response = await fetch(
-        `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(
-          `https://www.youtube.com/watch?v=${videoId}`,
-        )}`,
-      );
-      if (!response.ok) return;
-      const data: unknown = await response.json();
-      const title = (data as { title?: unknown })?.title;
-      if (typeof title === 'string' && title) {
-        setTitles((current) => ({ ...current, [videoId]: tidyTrackTitle(title) }));
-      }
-    } catch {
-      /* Offline or blocked — the row keeps its position label. */
-    }
+    const title = await trackTitle(videoId);
+    if (title) setTitles((current) => (current[videoId] === title ? current : { ...current, [videoId]: title }));
   }, []);
 
   // Resolve the opening stretch up front. The observer below only reports rows

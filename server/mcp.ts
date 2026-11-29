@@ -75,7 +75,10 @@ const modeId = z.string().regex(/^[a-z0-9-]{1,60}$/).describe('A mode id, as lis
 const PLAYER_ACTIONS = [
   'play', 'pause', 'next', 'previous', 'mute', 'unmute', 'set_volume', 'switch_mode', 'select_playlist',
   'play_track', 'shuffle_on', 'shuffle_off', 'repeat_on', 'repeat_off', 'sleep', 'stop_demo',
+  'seek', 'retry',
 ] as const;
+/** Actions only a tab that reports `v: 2` runs (src/components/RemoteControl.tsx); an older tab ignores them. */
+const V2_ACTIONS = new Set<string>(['seek', 'retry']);
 /** The actions a tab from before demo mode understands; the rest need a reloaded tab. */
 const OLD_ACTIONS = new Set<string>(PLAYER_ACTIONS.slice(0, 9));
 
@@ -270,19 +273,24 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
     'update_playlist',
     {
       title: 'Change or remove a playlist',
-      description: 'Rename, relink or remove a playlist in a mode. An empty link sends a built-in playlist back to the site’s default.',
+      description:
+        'Rename, relink, remove or restore a playlist in a mode. An empty link sends a built-in playlist back to the site’s default; ' +
+        'restore brings back a built-in playlist that was removed (get_my_vibe lists them under removedPlaylists).',
       inputSchema: {
         mode: modeId,
         playlist: z.string().describe('Playlist id from get_my_vibe.'),
         name: z.string().max(60).optional(),
         link: z.string().optional(),
         remove: z.boolean().optional(),
+        restore: z.boolean().optional(),
       },
       annotations: { destructiveHint: true },
     },
     guard(async ({ mode, playlist, ...patch }) => {
       await change((data) => updatePlaylist(data, mode, playlist, patch));
-      return reply(patch.remove ? `Removed ${playlist} from ${mode}.` : `Updated ${playlist}.`);
+      return reply(
+        patch.remove ? `Removed ${playlist} from ${mode}.` : patch.restore ? `Restored ${playlist} in ${mode}.` : `Updated ${playlist}.`,
+      );
     }),
   );
 
@@ -346,7 +354,8 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
     {
       title: 'What’s playing',
       description:
-        'The mode, playlist (or demo), track, play state, volume, shuffle, repeat and sleep timer of the tab the person lets the AI control.',
+        'The mode, playlist (or demo), track, play state, volume, shuffle, repeat and sleep timer of the tab the person lets the AI control, ' +
+        'plus "tracks": the titles of the playlist’s first 40 tracks in order (number = position + 1; null until the tab has looked it up), for play_track.',
       annotations: { readOnlyHint: true },
     },
     guard(async () => {
@@ -387,7 +396,9 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
         'Send a command to the listening tab: play, pause, next, previous, mute, unmute, set_volume (value 0-100), ' +
         'switch_mode (value = mode id), select_playlist (value = playlist id in the current mode, ends a demo), ' +
         'play_track (value = track number in the playlist, 1 = first), shuffle_on, shuffle_off, repeat_on, repeat_off, ' +
-        'sleep (value = minutes until the music stops, 0 = off), stop_demo (back to the saved playlist). Applied within ~4 seconds.',
+        'sleep (value = minutes until the music stops, 0 = off), stop_demo (back to the saved playlist), ' +
+        'seek (value = "+30" or "-15" to move by seconds, or "90" to jump to 1:30), retry (after a player error). ' +
+        'To play a song from the playlist by name, find its number in player_status "tracks" and use play_track. Applied within ~4 seconds.',
       inputSchema: {
         action: z.enum(PLAYER_ACTIONS),
         value: z.string().max(60).optional(),
@@ -397,6 +408,8 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
       const state = await listening();
       if (!state) return problem(NOT_LISTENING);
       if (!OLD_ACTIONS.has(action) && isOutdated(state)) return problem(OUTDATED);
+      if (V2_ACTIONS.has(action) && state.v !== 2) return problem(OUTDATED);
+      if (action === 'seek' && !/^[+-]?\d{1,5}$/.test(value ?? '')) throw new ToolError('seek needs seconds: "+30", "-15", or "90" for 1:30.');
       if (action === 'set_volume' && !/^\d{1,3}$/.test(value ?? '')) throw new ToolError('set_volume needs a value from 0 to 100.');
       if (action === 'play_track' && !/^\d{1,4}$/.test(value ?? '')) throw new ToolError('play_track needs a track number (1 = first).');
       if (action === 'sleep' && !/^\d{1,3}$/.test(value ?? '')) throw new ToolError('sleep needs minutes (0 turns the timer off).');

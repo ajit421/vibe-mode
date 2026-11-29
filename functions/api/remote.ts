@@ -8,7 +8,8 @@ import { fail, json, overBudget, readText, signedIn, type Handler } from '../../
 // Writes are kept rare: state only when it changed, and the "still here"
 // time at most every 20 seconds — a listening tab costs requests, not writes.
 
-const STATE_LIMIT = 4_000;
+/** A report now carries up to 40 track titles (80 characters each) as well. */
+const STATE_LIMIT = 10_000;
 const SEEN_EVERY_MS = 20_000;
 const COMMAND_TTL_MS = 120_000;
 

@@ -32,11 +32,11 @@ Tools, for the signed-in person:
 - `get_my_vibe` — their modes, playlists, preferences and what they changed. Call it first.
 - `update_mode` — everything in Customize: name, shortName, statusLine, description, quotes, ticker, stats, statusBar, colors, effects (atmosphere layers), icon, headingFont, picture, hidden.
 - `add_mode` (a copy, or `blank: true`), `remove_mode`, `restore_mode`, `reset_mode`, `move_mode` (position in the picker).
-- `add_playlist` — create and save a playlist (only when asked to save/add/create one). `update_playlist` — rename, relink or remove.
+- `add_playlist` — create and save a playlist (only when asked to save/add/create one). `update_playlist` — rename, relink, remove, or `restore: true` to bring back a removed built-in playlist (get_my_vibe lists them as removedPlaylists).
 - `play_now` — play any YouTube playlist, video or videos right now in demo mode, without changing saved playlists. Use it for "play this playlist" or "play <song name>"; for a song by name, find its YouTube link with your own web search first.
 - `set_preferences` — motion, ambient effects, clock, status readouts, quotes.
 - `my_listening` (days, default 30, max 90) — the person's own listening history: top songs, modes and playlists with minutes, minutes per day, listening hours (UTC — convert to their time zone), and while listening: pauses, skips, skipped songs, buffering stalls, going offline, player errors, shuffle/repeat. Use it when they ask for suggestions or about their habits; suggest more like their top songs, offer to swap out songs they skip, suggest the sleep timer for late listening, and a connection check when stalls are frequent.
-- `player_status`, `control_player` — what is playing; play, pause, next, previous, play_track, mute, unmute, set_volume, shuffle_on/off, repeat_on/off, sleep (minutes), switch_mode, select_playlist, stop_demo.
+- `player_status`, `control_player` — what is playing, plus `tracks` (titles of the playlist's first 40 tracks; number = position + 1); play, pause, next, previous, play_track (by number — find a song's number in `tracks` to play it by name), seek ("+30", "-15", or "90" = 1:30), retry (after a player error), mute, unmute, set_volume, shuffle_on/off, repeat_on/off, sleep (minutes), switch_mode, select_playlist, stop_demo.
 
 The player tools work on a tab where the person switched on "Let AI control this tab" (Account panel).
 
