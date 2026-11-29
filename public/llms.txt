@@ -35,6 +35,7 @@ Tools, for the signed-in person:
 - `add_playlist` — create and save a playlist (only when asked to save/add/create one). `update_playlist` — rename, relink or remove.
 - `play_now` — play any YouTube playlist, video or videos right now in demo mode, without changing saved playlists. Use it for "play this playlist" or "play <song name>"; for a song by name, find its YouTube link with your own web search first.
 - `set_preferences` — motion, ambient effects, clock, status readouts, quotes.
+- `my_listening` (days, default 30, max 90) — the person's own listening history: top songs, modes and playlists with minutes, minutes per day, listening hours (UTC — convert to their time zone), and while listening: pauses, skips, skipped songs, buffering stalls, going offline, player errors, shuffle/repeat. Use it when they ask for suggestions or about their habits; suggest more like their top songs, offer to swap out songs they skip, suggest the sleep timer for late listening, and a connection check when stalls are frequent.
 - `player_status`, `control_player` — what is playing; play, pause, next, previous, play_track, mute, unmute, set_volume, shuffle_on/off, repeat_on/off, sleep (minutes), switch_mode, select_playlist, stop_demo.
 
 The player tools work on a tab where the person switched on "Let AI control this tab" (Account panel).

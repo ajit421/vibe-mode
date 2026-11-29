@@ -356,6 +356,30 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
   );
 
   server.registerTool(
+    'my_listening',
+    {
+      title: 'My listening history',
+      description:
+        'The person’s own listening over the last days (default 30, at most 90): minutes per song, mode, playlist and day; ' +
+        'the hours they usually listen (UTC — convert to their time zone); and what happened while listening — pauses, skips ' +
+        'and the songs they skipped, buffering stalls, going offline, player errors, shuffle and repeat. Recorded only while ' +
+        'they are signed in. Use it for personal suggestions: more like the songs and playlists they play most, swapping out ' +
+        'songs they keep skipping, a mode that fits their usual hours, the sleep timer for late listening, or checking the ' +
+        'connection when stalls are frequent. Read-only.',
+      inputSchema: { days: z.number().int().min(1).max(90).optional().describe('How many days back, today included (default 30).') },
+      annotations: { readOnlyHint: true },
+    },
+    guard(async ({ days = 30 }: { days?: number }) => {
+      const history = await listeningHistory(env, profileId, days);
+      return history
+        ? reply(`Listening history for the last ${days} day(s). Hours are UTC; minutes are rounded.`, history)
+        : reply(
+            `No listening recorded in the last ${days} day(s). Listening is only recorded while the person is signed in on vibe-mode.pages.dev and music plays.`,
+          );
+    }),
+  );
+
+  server.registerTool(
     'control_player',
     {
       title: 'Control the player',
@@ -409,6 +433,101 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
       return reply(`Playing "${label}" in demo mode within a few seconds. Saved playlists are unchanged.`);
     }),
   );
+}
+
+/** What a visit's feature list says about listening (src/components/Analytics.tsx, PlayerProvider.tsx). */
+const LISTENING_EVENTS = [
+  'song_start',
+  'pause',
+  'skip',
+  'skipped_song',
+  'buffering',
+  'offline',
+  'player_error',
+  'shuffle',
+  'repeat',
+  'mute',
+  'mode',
+  'playlist',
+  'demo',
+] as const;
+
+const minutes = (ms: number) => Math.round(ms / 6_000) / 10;
+
+/**
+ * One person's listening, for `my_listening`: their own rows only — minutes from
+ * profile_listens, habits from their visits (sessions, kept 90 days). Null when
+ * there is nothing yet.
+ */
+export async function listeningHistory(env: Env, profileId: string, days: number) {
+  const since = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  const total = 'ROUND(SUM(ms) / 60000.0, 1) AS minutes';
+  const [songs, modes, playlists, perDay, visits] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT track AS song, MAX(mode_name) AS mode, ${total} FROM profile_listens
+       WHERE profile_id = ?1 AND day >= ?2 AND track <> '' GROUP BY track ORDER BY SUM(ms) DESC LIMIT 25`,
+    ).bind(profileId, since),
+    env.DB.prepare(
+      `SELECT mode, MAX(mode_name) AS name, ${total} FROM profile_listens
+       WHERE profile_id = ?1 AND day >= ?2 GROUP BY mode ORDER BY SUM(ms) DESC LIMIT 20`,
+    ).bind(profileId, since),
+    env.DB.prepare(
+      `SELECT playlist, MAX(playlist_name) AS name, MAX(mode_name) AS mode, ${total} FROM profile_listens
+       WHERE profile_id = ?1 AND day >= ?2 AND playlist <> '' GROUP BY playlist ORDER BY SUM(ms) DESC LIMIT 20`,
+    ).bind(profileId, since),
+    env.DB.prepare(
+      `SELECT day, ${total} FROM profile_listens WHERE profile_id = ?1 AND day >= ?2 GROUP BY day ORDER BY day DESC`,
+    ).bind(profileId, since),
+    env.DB.prepare(
+      `SELECT started_at, listened_ms, events FROM sessions
+       WHERE profile_id = ?1 AND day >= ?2 ORDER BY started_at DESC LIMIT 1000`,
+    ).bind(profileId, since),
+  ]);
+  const visitRows = visits.results as { started_at: number; listened_ms: number; events: string | null }[];
+  if (!songs.results.length && !perDay.results.length && !visitRows.length) return null;
+
+  // When they listen: minutes by the hour (UTC) each visit began.
+  const byHour = new Map<number, number>();
+  // What happened while listening, summed over their visits.
+  const events = new Map<string, { total: number; details: Map<string, number> }>();
+  for (const visit of visitRows) {
+    if (visit.listened_ms > 0) {
+      const hour = new Date(visit.started_at).getUTCHours();
+      byHour.set(hour, (byHour.get(hour) ?? 0) + visit.listened_ms);
+    }
+    let uses: unknown;
+    try {
+      uses = JSON.parse(visit.events ?? '[]');
+    } catch {
+      continue; // an unreadable list counts as none
+    }
+    if (!Array.isArray(uses)) continue;
+    for (const use of uses) {
+      if (!use || typeof use.name !== 'string' || typeof use.n !== 'number') continue;
+      if (!(LISTENING_EVENTS as readonly string[]).includes(use.name)) continue;
+      const entry = events.get(use.name) ?? { total: 0, details: new Map<string, number>() };
+      entry.total += use.n;
+      if (typeof use.detail === 'string' && use.detail) entry.details.set(use.detail, (entry.details.get(use.detail) ?? 0) + use.n);
+      events.set(use.name, entry);
+    }
+  }
+  const top = (details: Map<string, number>, limit: number) =>
+    Object.fromEntries([...details].sort((a, b) => b[1] - a[1]).slice(0, limit));
+
+  return {
+    totalMinutes: Math.round((perDay.results as { minutes: number }[]).reduce((sum, row) => sum + row.minutes, 0) * 10) / 10,
+    visits: visitRows.length,
+    topSongs: songs.results,
+    modes: modes.results,
+    playlists: playlists.results,
+    minutesPerDay: perDay.results,
+    listeningHoursUtc: Object.fromEntries(
+      [...byHour].sort((a, b) => a[0] - b[0]).map(([hour, ms]) => [`${String(hour).padStart(2, '0')}:00`, minutes(ms)]),
+    ),
+    whileListening: Object.fromEntries(
+      [...events].map(([name, entry]) => [name, entry.details.size ? { total: entry.total, by: top(entry.details, 15) } : entry.total]),
+    ),
+  };
 }
 
 function registerOwnerTools(server: McpServer, env: Env) {

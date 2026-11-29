@@ -4,6 +4,7 @@ import { PLAYLISTS } from '@/music/playlists';
 import { usePlayer } from '@/state/player-context';
 import { useVibe } from '@/state/vibe-context';
 import { useSync } from '@/state/sync-context';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
 import { accountKey, counting, hints, newTabId, noteMode, report, setPlaying, setVisible, tabId, track } from '@/utils/analytics';
 
 /** One ping a minute while playing: one billed request each (functions/api/listen.ts). */
@@ -53,7 +54,8 @@ function shippedPlaylistName(id: string): string {
  * Failures are ignored: a lost report only undercounts.
  */
 export function Analytics() {
-  const { isPlaying, track: song, status, shuffle, repeat, isMuted } = usePlayer();
+  const { isPlaying, isBuffering, progress, duration, track: song, status, shuffle, repeat, isMuted } = usePlayer();
+  const online = useNetworkStatus();
   const { theme, playlist, hasEntered } = useVibe();
   // Signing in or out re-runs the effects below: counting starts or stops at once.
   const signedIn = useSync().account !== null;
@@ -156,6 +158,28 @@ export function Analytics() {
   useChange(shuffle, (on) => track('shuffle', on ? 'on' : 'off'));
   useChange(repeat, (on) => track('repeat', on ? 'on' : 'off'));
   useChange(isMuted, (muted) => track('mute', muted ? 'on' : 'off'));
+  // Listening trouble the person's assistant can explain (server/mcp.ts my_listening):
+  // a song that stalls once it has started, and the connection dropping.
+  useChange(isBuffering, (stalled) => stalled && progress >= 1 && track('buffering'));
+  useChange(online, (up) => !up && track('offline'));
+
+  // Which song was skipped: left before halfway, after at least a second of it
+  // played (a track YouTube refuses never starts, and is not a skip). The title
+  // is YouTube's, never the visitor's own text.
+  const played = useRef({ title: '', progress: 0, duration: 0 });
+  useEffect(() => {
+    const last = played.current;
+    const title = song?.title ?? '';
+    if (title === last.title) {
+      last.progress = progress;
+      last.duration = duration;
+      return;
+    }
+    if (last.title && last.progress >= 1 && last.duration > 0 && last.progress < last.duration / 2) {
+      track('skipped_song', last.title.slice(0, 60));
+    }
+    played.current = { title, progress: 0, duration: 0 };
+  }, [song?.title, progress, duration]);
 
   // Script errors the error boundary never sees (event handlers, timers,
   // promises), for the admin page's "Problems". Only the kind of error and the

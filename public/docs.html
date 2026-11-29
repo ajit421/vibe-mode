@@ -427,6 +427,7 @@
             <tr><td><code>add_playlist</code>, <code>update_playlist</code></td><td>Create (save) a playlist; rename, relink or remove one</td></tr>
             <tr><td><code>play_now</code></td><td>Play any playlist or song right now in <a href="#demo">demo mode</a> — nothing is saved</td></tr>
             <tr><td><code>set_preferences</code></td><td>Animations, ambient effects, clock, status readouts, quotes</td></tr>
+            <tr><td><code>my_listening</code></td><td>Your own listening history (up to 90 days): top songs, modes and playlists with minutes, the hours you listen, and pauses, skips and skipped songs, stalls, going offline and player errors — for personal suggestions</td></tr>
             <tr><td><code>player_status</code>, <code>control_player</code></td><td>See what's playing; play, pause, next, previous, a track by number, mute, volume, shuffle, repeat, sleep timer, switch mode, pick a playlist, stop a demo</td></tr>
           </tbody>
         </table>
@@ -450,6 +451,7 @@
         <li>"Create a new playlist called Night Drive in Cab Wala with these songs: …" — saved for good.</li>
         <li>"Make me a Hostel mode: blank, dark green, the moon icon, serif headings, haze on, and put it first."</li>
         <li>"Switch Vibe Mode to the train, shuffle on, and stop the music in 45 minutes."</li>
+        <li>"Look at my listening this month and suggest what to play — and which songs I keep skipping."</li>
       </ul>
       <p class="muted">
         For AI tools: a machine-readable summary is at <a href="/llms.txt">/llms.txt</a>.
@@ -460,8 +462,9 @@
         <li><strong>Not signed in: nothing leaves your browser.</strong> No counts, no reports, no ids. Your modes live
           in your browser's storage.</li>
         <li><strong>Signed in:</strong> your modes, playlists, pictures and settings are saved to your account; and how
-          you use the site — visits, listening time, which mode, playlist and song, features used, page speed, the
-          kind of any error — is kept with your account for the site's owner.</li>
+          you use the site — visits, listening time, which mode, playlist and song, features used (pauses, skips),
+          stalls and dropped connections, page speed, the kind of any error — is kept with your account for the site's
+          owner, and your own connected AI assistant can read your listening history to suggest music.</li>
         <li>Never kept: your IP address, your browser's full identity string, or error messages. Your own mode and
           playlist names are never sent as usage — only "own mode".</li>
         <li>Sign out to stop it on that browser. Delete your cloud copy to remove it.</li>

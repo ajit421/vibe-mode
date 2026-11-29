@@ -1242,3 +1242,78 @@ describe('security audit fixes (run-1) — each lead stays closed', () => {
     expect((await send('grant_type=password', 'application/x-www-form-urlencoded')).status).toBe(400);
   });
 });
+
+describe('my_listening — a visitor’s own listening history for their AI assistant', () => {
+  const askHistory = async (key: string, days?: number) => {
+    const response = await call(
+      mcp.onRequest,
+      new Request('https://vibe-mode.pages.dev/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'my_listening', arguments: days ? { days } : {} } }),
+      }),
+      { params: { path: [] } },
+    );
+    expect(response.status).toBe(200);
+    const text = ((await response.json()) as { result: { content: { text: string }[] } }).result.content[0].text;
+    const json = text.indexOf('{');
+    return { text, data: json >= 0 ? JSON.parse(text.slice(json)) : null };
+  };
+  const today = () => new Date().toISOString().slice(0, 10);
+  const listened = async (key: string, track: string, ms: number) => {
+    const id = await env.DB.prepare('SELECT profile_id FROM device_keys WHERE key_hash = ?').bind(await hashKey(key)).first<string>('profile_id');
+    await env.DB.prepare(
+      `INSERT INTO profile_listens (profile_id, day, mode, mode_name, playlist, playlist_name, track, ms)
+       VALUES (?, ?, 'metro', 'Metro', 'metro-vibes', 'Metro Vibes', ?, ?)`,
+    )
+      .bind(id, today(), track, ms)
+      .run();
+  };
+
+  it('says so when nothing is recorded yet', async () => {
+    const key = newKey();
+    await save(key);
+    const { text, data } = await askHistory(key);
+    expect(data).toBeNull();
+    expect(text).toMatch(/No listening recorded/);
+  });
+
+  it('returns songs, modes, habits and trouble — the person’s own only', async () => {
+    const key = newKey();
+    const other = newKey();
+    await save(key);
+    await save(other);
+    await listened(key, 'Song A', 600_000);
+    await listened(key, 'Song B', 120_000);
+    await listened(other, 'Someone Else’s Song', 900_000);
+    const events = [
+      { name: 'pause', detail: 'button', n: 3 },
+      { name: 'skipped_song', detail: 'Song B', n: 2 },
+      { name: 'buffering', n: 4 },
+      { name: 'panel', detail: 'Settings', n: 1 }, // not about listening: left out
+    ];
+    await call(
+      session.onRequestPost,
+      api('/api/session', {
+        method: 'POST',
+        headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0' },
+        body: JSON.stringify({ key, tab: 'l'.repeat(43), openMs: 3_600_000, listenedMs: 1_800_000, events }),
+      }),
+    );
+
+    const { data } = await askHistory(key, 7);
+    expect(data.totalMinutes).toBe(12);
+    expect(data.topSongs).toEqual([
+      { song: 'Song A', mode: 'Metro', minutes: 10 },
+      { song: 'Song B', mode: 'Metro', minutes: 2 },
+    ]);
+    expect(data.playlists[0]).toMatchObject({ playlist: 'metro-vibes', name: 'Metro Vibes' });
+    expect(data.whileListening).toEqual({
+      pause: { total: 3, by: { button: 3 } },
+      skipped_song: { total: 2, by: { 'Song B': 2 } },
+      buffering: 4,
+    });
+    expect(Object.values(data.listeningHoursUtc as Record<string, number>)).toEqual([30]);
+    expect(JSON.stringify(data)).not.toContain('Someone Else');
+  });
+});

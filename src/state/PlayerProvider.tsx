@@ -479,6 +479,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const pause = useCallback(() => {
     clearWatchdog();
     playerRef.current?.pauseVideo?.();
+    trackUse('pause', 'assistant'); // only the remote control calls pause() — the buttons use togglePlay
   }, [clearWatchdog]);
 
   const togglePlay = useCallback(() => {
@@ -486,6 +487,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     if (wasPlayingRef.current) {
       clearWatchdog();
       playerRef.current.pauseVideo();
+      trackUse('pause', 'button');
     } else {
       playerRef.current.playVideo();
       armWatchdog();
@@ -594,6 +596,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       () => {
         clearWatchdog();
         playerRef.current?.pauseVideo?.();
+        trackUse('pause', 'sleep timer');
         setSleepEndsAt(null);
         push('Sleep timer — music paused. Good night.', 'SLEEP');
       },
