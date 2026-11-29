@@ -1,4 +1,4 @@
-import { isKey, overLimit, memberForKey, readText, type Handler } from '../../server/lib';
+import { isKey, overBudget, overLimit, memberForKey, ownKind, readText, type Handler } from '../../server/lib';
 import { classify, countryOf } from '../../server/ua';
 
 // One tab's visit, reported by src/components/Analytics.tsx with
@@ -20,8 +20,16 @@ const DAY_MS = 86_400_000;
 const MAX_MS = 7 * DAY_MS;
 const MAX_EVENTS = 60;
 const EVENT_NAME = /^[a-z][a-z0-9_]{0,31}$/;
-/** Sessions are kept this long; daily totals (listen_daily, events_daily) are kept for good. */
+/** Sessions are kept this long. */
 const KEEP_DAYS = 90;
+/**
+ * Site-wide daily totals (listen_daily, events_daily) are kept this long. Their keys
+ * include free text (song titles, details), so without an end they would grow with
+ * whatever clients send; the admin page reads 30 days.
+ */
+const KEEP_TOTALS_DAYS = 400;
+/** D1 rows one account's reports may write per 10 minutes: a busy real tab writes a few dozen. */
+const WRITE_BUDGET = 300;
 const SWEEP_ODDS = 0.05;
 /** Distinct features kept per visit. */
 const MAX_VISIT_EVENTS = 100;
@@ -47,10 +55,11 @@ export const onRequestPost: Handler = async ({ env, request }) => {
   }
   if (!body || typeof body !== 'object' || !isKey(body.tab as string)) return new Response(null, { status: 400 });
 
-  const client = classify(request.headers.get('User-Agent'), { brave: body.brave === true, touch: body.touch === true });
-  if (client.device === 'bot') return new Response(null, { status: 204 });
+  // The key first: a guest's report costs one lookup and nothing else.
   const who = typeof body.key === 'string' ? await memberForKey(env, body.key) : null;
   if (!who) return new Response(null, { status: 204 }); // not signed in: nothing is kept
+  const client = classify(request.headers.get('User-Agent'), { brave: body.brave === true, touch: body.touch === true });
+  if (client.device === 'bot') return new Response(null, { status: 204 });
 
   const now = Date.now();
   const open = ms(body.openMs);
@@ -58,7 +67,7 @@ export const onRequestPost: Handler = async ({ env, request }) => {
   const visible = Math.min(ms(body.visibleMs), open);
   const listened = Math.min(ms(body.listenedMs), open);
   const started = now - open;
-  const firstMode = typeof body.firstMode === 'string' ? body.firstMode.slice(0, 60) : null;
+  const firstMode = typeof body.firstMode === 'string' ? ownKind(body.firstMode.slice(0, 60)) : null;
   // Page speed (migrations/0012_insights.sql): a load past two minutes is a
   // measuring glitch, not a slow page.
   const speed = (value: unknown): number | null =>
@@ -66,11 +75,24 @@ export const onRequestPost: Handler = async ({ env, request }) => {
   const loadMs = speed(body.loadMs);
   const lcpMs = speed(body.lcpMs);
 
-  const uses: Use[] = [];
+  // One entry per (name, detail): the browser already sends them that way, and
+  // each entry is one events_daily write, so repeats must not multiply writes.
+  const report = new Map<string, Use>();
   for (const event of (Array.isArray(body.events) ? body.events.slice(0, MAX_EVENTS) : []) as Record<string, unknown>[]) {
     if (typeof event?.name !== 'string' || !EVENT_NAME.test(event.name)) continue;
     const n = typeof event.n === 'number' && Number.isInteger(event.n) ? Math.min(Math.max(event.n, 1), 10_000) : 1;
-    uses.push({ name: event.name, detail: typeof event.detail === 'string' ? event.detail.trim().slice(0, 60) : '', n });
+    const detail = typeof event.detail === 'string' ? ownKind(event.detail.trim().slice(0, 60)) : '';
+    const key = `${event.name}\u0000${detail}`;
+    const known = report.get(key);
+    if (known) known.n = Math.min(known.n + n, 10_000);
+    else report.set(key, { name: event.name, detail, n });
+  }
+  const uses = [...report.values()];
+
+  // The rows this report writes, against the account's budget: D1's daily write
+  // quota is shared by the whole site, and one account must not be able to use it up.
+  if (overBudget(`session|${who.profileId}`, 1 + uses.length, WRITE_BUDGET, 10 * 60_000, now)) {
+    return new Response(null, { status: 204 }); // dropped quietly: a few uncounted clicks
   }
 
   // The visit keeps its own list of features used: this report's added to
@@ -96,10 +118,14 @@ export const onRequestPost: Handler = async ({ env, request }) => {
          open_ms = MAX(open_ms, excluded.open_ms),
          visible_ms = MAX(visible_ms, excluded.visible_ms),
          listened_ms = MAX(listened_ms, excluded.listened_ms),
-         profile_id = excluded.profile_id,
          events = excluded.events,
          load_ms = COALESCE(load_ms, excluded.load_ms),
-         lcp_ms = COALESCE(lcp_ms, excluded.lcp_ms)`,
+         lcp_ms = COALESCE(lcp_ms, excluded.lcp_ms)
+       -- A visit stays with the account it began under: a tab reused after a
+       -- switch of account, or after "Delete my cloud copy" unlinked it, must not
+       -- carry that visit over to whoever reports next. (The browser also starts a
+       -- new tab id on every sign-in and sign-out.)
+       WHERE sessions.profile_id = excluded.profile_id`,
     ).bind(
       body.tab,
       dayOf(started),
@@ -131,7 +157,11 @@ export const onRequestPost: Handler = async ({ env, request }) => {
   }
 
   if (Math.random() < SWEEP_ODDS) {
-    writes.push(env.DB.prepare('DELETE FROM sessions WHERE day < ?').bind(dayOf(now - KEEP_DAYS * DAY_MS)));
+    writes.push(
+      env.DB.prepare('DELETE FROM sessions WHERE day < ?').bind(dayOf(now - KEEP_DAYS * DAY_MS)),
+      env.DB.prepare('DELETE FROM events_daily WHERE day < ?').bind(dayOf(now - KEEP_TOTALS_DAYS * DAY_MS)),
+      env.DB.prepare('DELETE FROM listen_daily WHERE day < ?').bind(dayOf(now - KEEP_TOTALS_DAYS * DAY_MS)),
+    );
   }
   await env.DB.batch(writes);
   return new Response(null, { status: 204 });

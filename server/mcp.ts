@@ -69,7 +69,7 @@ const guard =
     }
   };
 
-const modeId = z.string().describe('A mode id, as listed by get_my_vibe (e.g. "metro", "my-ab12cd34").');
+const modeId = z.string().regex(/^[a-z0-9-]{1,60}$/).describe('A mode id, as listed by get_my_vibe (e.g. "metro", "my-ab12cd34").');
 
 /** What control_player can ask the tab to do — src/components/RemoteControl.tsx runs them. */
 const PLAYER_ACTIONS = [

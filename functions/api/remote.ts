@@ -1,4 +1,4 @@
-import { fail, json, readText, signedIn, type Handler } from '../../server/lib';
+import { fail, json, overBudget, readText, signedIn, type Handler } from '../../server/lib';
 
 // A tab with "Let AI control this tab" on polls here every few seconds
 // (src/components/RemoteControl.tsx). It sends what it is playing when that
@@ -28,6 +28,9 @@ export const onRequestPost: Handler = async ({ env, request }) => {
   // counts as a plain check-in. A stored `null` made /admin and the
   // assistant's player_status read fields off nothing.
   if (state !== undefined && (typeof state !== 'object' || state === null || Array.isArray(state))) state = undefined;
+  // The tab sends state only when it changed; the server holds it to that, so a
+  // script can't turn every poll into a D1 write. Past the budget it is a check-in.
+  if (state !== undefined && overBudget(`remote-state|${who.profileId}`, 1, 60, 10 * 60_000)) state = undefined;
 
   const now = Date.now();
   const id = who.profileId;

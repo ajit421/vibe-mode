@@ -4,7 +4,7 @@ import { PLAYLISTS } from '@/music/playlists';
 import { usePlayer } from '@/state/player-context';
 import { useVibe } from '@/state/vibe-context';
 import { useSync } from '@/state/sync-context';
-import { accountKey, counting, hints, noteMode, report, setPlaying, setVisible, tabId, track } from '@/utils/analytics';
+import { accountKey, counting, hints, newTabId, noteMode, report, setPlaying, setVisible, tabId, track } from '@/utils/analytics';
 
 /** One ping a minute while playing: one billed request each (functions/api/listen.ts). */
 const EVERY_MS = 60_000;
@@ -59,6 +59,9 @@ export function Analytics() {
   const signedIn = useSync().account !== null;
   const latest = useRef({ song, theme, playlist });
   latest.current = { song, theme, playlist };
+  // A visit belongs to one account: signing in or out starts a new one. Before
+  // the effects below, which re-run on the same change and send with the tab id.
+  useChange(signedIn, newTabId);
 
   useEffect(() => {
     if (!counting()) return;
@@ -116,12 +119,14 @@ export function Analytics() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tab: tabId(),
-          mode: mode.id,
+          // Own ids are random and unique to the visitor: only their kind is sent
+          // (the server collapses them too — functions/api/listen.ts).
+          mode: ownOr(mode.id, 'my-', 'own-mode'),
           // The names the site ships, never the visitor's own wording: a
           // renamed or own mode / playlist is the visitor's text, which the
           // counts must not carry (/privacy, CLAUDE.md).
           modeName: shippedModeName(mode.id),
-          playlist: list?.id ?? null,
+          playlist: list ? ownOr(list.id, 'custom-', 'own-playlist') : null,
           playlistName: list ? shippedPlaylistName(list.id) : null,
           track: current?.title ?? null,
           playing,
@@ -141,13 +146,13 @@ export function Analytics() {
 
   // Uses seen from here. The first mode counts too: it is where the visit landed.
   useEffect(() => {
-    noteMode(theme.id);
+    noteMode(ownOr(theme.id, 'my-', 'own mode'));
     track('mode', ownOr(theme.id, 'my-', 'own mode'));
   }, [theme.id]);
   useChange(playlist?.id, (id) => id && track('playlist', ownOr(id, 'custom-', 'own playlist')));
   useChange(hasEntered, (entered) => entered && track('enter'));
   useChange(song?.title, (title) => title && track('song_start', ownOr(latest.current.theme.id, 'my-', 'own mode')));
-  useChange(status, (now) => now === 'error' && track('player_error', latest.current.playlist?.id ?? ''));
+  useChange(status, (now) => now === 'error' && track('player_error', ownOr(latest.current.playlist?.id ?? '', 'custom-', 'own playlist')));
   useChange(shuffle, (on) => track('shuffle', on ? 'on' : 'off'));
   useChange(repeat, (on) => track('repeat', on ? 'on' : 'off'));
   useChange(isMuted, (muted) => track('mute', muted ? 'on' : 'off'));

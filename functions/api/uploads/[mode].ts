@@ -29,19 +29,19 @@ export const onRequestPut: Handler = async ({ env, request, params }) => {
   if (still === null) return fail(413, 'Picture too large.');
   if (!isStill(still)) return fail(400, 'Not a picture.');
 
-  const others = await env.DB.prepare(
-    'SELECT COALESCE(SUM(LENGTH(still)), 0) AS total FROM uploads WHERE profile_id = ? AND mode_id <> ?',
-  )
-    .bind(who.profileId, mode)
-    .first<number>('total');
-  if ((others ?? 0) + still.length > UPLOAD_BUDGET) return fail(413, 'No room left for pictures.');
-
-  await env.DB.prepare(
-    `INSERT INTO uploads (profile_id, mode_id, still) VALUES (?, ?, ?)
+  // The budget check and the write are one statement: as a SELECT followed by an
+  // INSERT, parallel uploads to different modes each saw the same total and all
+  // went in, past the budget. (`WHERE` is also what lets an upsert follow a SELECT.)
+  const saved = await env.DB.prepare(
+    `INSERT INTO uploads (profile_id, mode_id, still)
+       SELECT ?1, ?2, ?3
+       WHERE (SELECT COALESCE(SUM(LENGTH(still)), 0) FROM uploads WHERE profile_id = ?1 AND mode_id <> ?2)
+             + LENGTH(?3) <= ?4
      ON CONFLICT (profile_id, mode_id) DO UPDATE SET still = excluded.still`,
   )
-    .bind(who.profileId, mode, still)
+    .bind(who.profileId, mode, still, UPLOAD_BUDGET)
     .run();
+  if (!saved.meta.changes) return fail(413, 'No room left for pictures.');
   return json({ ok: true, version: await touch(env, who.profileId) });
 };
 

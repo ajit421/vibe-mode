@@ -45,6 +45,14 @@ export const MIN_SAVE_INTERVAL_MS = 1_000;
 
 const KEY = /^[A-Za-z0-9_-]{43}$/;
 export const SAFE_ID = /^[a-z0-9-]{1,60}$/;
+
+/**
+ * A listener's own mode (`my-…`) or playlist (`custom-…`) id is random and unique to
+ * them, so usage counts keep only its kind — the browser does the same (Analytics.tsx
+ * `ownOr`), this makes it hold whatever a client sends. Otherwise the id as given.
+ */
+export const ownKind = (id: string): string =>
+  /^my-[a-z0-9]+$/.test(id) ? 'own mode' : /^custom-[a-z0-9]+$/.test(id) ? 'own playlist' : id;
 const STILL = /^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
 
 export const isKey = (value: string | null | undefined): value is string =>
@@ -246,28 +254,61 @@ const SWEEP_AT = 5_000;
  */
 export function overLimit(request: Request, bucket: string, max: number, windowMs: number, now = Date.now()): boolean {
   const ip = request.headers.get('CF-Connecting-IP');
-  if (!ip) return false;
-  const key = `${bucket}|${ip}`;
+  return ip ? overBudget(`${bucket}|${ip}`, 1, max, windowMs, now) : false;
+}
+
+/**
+ * The same counter for any key and cost: true once `key` has spent more than `max`
+ * in the last `windowMs`. Keyed by account (`profile|…`) it bounds one signed-in
+ * visitor however many IPs they use; the cost lets a request count the D1 rows it
+ * writes. Same shortcut as above: per isolate, approximate.
+ */
+export function overBudget(key: string, cost: number, max: number, windowMs: number, now = Date.now()): boolean {
   const entry = counts.get(key);
   if (!entry || now - entry.start >= windowMs) {
     if (counts.size >= SWEEP_AT) {
       for (const [old, value] of counts) if (now - value.start >= 15 * 60_000) counts.delete(old);
       if (counts.size >= SWEEP_AT) counts.clear(); // under a flood: start over rather than grow
     }
-    counts.set(key, { start: now, n: 1 });
-    return false;
+    counts.set(key, { start: now, n: cost });
+    return cost > max;
   }
-  entry.n += 1;
+  entry.n += cost;
   return entry.n > max;
 }
 
 /** The answer when `overLimit` says so — worded for a person, as every failure here is. */
 export const slowDown = (): Response => fail(429, 'Too many requests from here. Wait a few minutes and try again.');
 
-/** Reads a body as text, refusing anything over `limit` characters before it is all read. */
+/**
+ * Reads a body as text, refusing anything over `limit` characters before it is all read.
+ * The bytes are counted as they arrive: a chunked body has no Content-Length, and
+ * `request.text()` would buffer all of it before any check could run.
+ */
 export async function readText(request: Request, limit: number): Promise<string | null> {
+  const maxBytes = limit * 4; // UTF-8 can be up to 4 bytes a character
   const declared = Number(request.headers.get('Content-Length') ?? 0);
-  if (declared > limit * 4) return null; // UTF-8 can be up to 4 bytes a character
-  const text = await request.text();
+  if (!(declared <= maxBytes)) return null; // too big, or not a number
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  const text = new TextDecoder().decode(bytes);
   return text.length <= limit ? text : null;
 }

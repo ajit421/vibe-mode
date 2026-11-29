@@ -60,6 +60,20 @@ export const hints = () => ({ brave: 'brave' in navigator, touch: navigator.maxT
 const TAB_KEY = 'vibe-mode.tab';
 let tab: string | null = null;
 
+/**
+ * Forgets this tab's id, so the next report starts a new visit. Called on every
+ * sign-in and sign-out: a visit belongs to one account, and the server refuses to
+ * move a visit row to another account (functions/api/session.ts).
+ */
+export function newTabId(): void {
+  tab = null;
+  try {
+    sessionStorage.removeItem(TAB_KEY);
+  } catch {
+    /* storage blocked: the in-memory id above was all there was */
+  }
+}
+
 /** A random id for this tab only, so its reports update one row instead of adding many. */
 export function tabId(): string {
   if (tab) return tab;

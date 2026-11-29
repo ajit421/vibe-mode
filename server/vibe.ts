@@ -54,22 +54,37 @@ export interface VibeData {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/**
+ * A stored map copied onto a null-prototype object. Profiles are stored as given, so a key
+ * like "__proto__" can arrive from the cloud copy or a tool call; on a plain `{}`,
+ * `edits[id] ??= {}` would then hand back Object.prototype and every later write would
+ * land on the prototype the whole Functions isolate shares (and the MCP SDK's strict
+ * JSON-RPC parse rejects every message once it has inherited keys).
+ */
+const ownMap = <T>(value: unknown): Record<string, T> =>
+  Object.assign(Object.create(null) as Record<string, T>, isRecord(value) ? value : {});
+
 /** Any stored record (or none) as a complete `VibeData`. */
 export function asVibeData(raw: unknown): VibeData {
   const data = isRecord(raw) ? raw : {};
   const custom = isRecord(data.customization) ? data.customization : {};
+  const added = Array.isArray(custom.added) ? (custom.added as unknown[]) : [];
   return {
     ...data,
     app: 'vibe-mode',
     version: 1,
     customization: {
-      edits: isRecord(custom.edits) ? (custom.edits as VibeData['customization']['edits']) : {},
-      added: Array.isArray(custom.added) ? (custom.added as VibeData['customization']['added']) : [],
+      edits: ownMap(custom.edits),
+      // Only real listener-added ids: the browser drops anything else on load too (sanitizeCustomization).
+      added: added.filter(
+        (mode): mode is VibeData['customization']['added'][number] =>
+          isRecord(mode) && typeof mode.id === 'string' && ADDED_ID.test(mode.id),
+      ),
       order: Array.isArray(custom.order) ? (custom.order as string[]) : [],
     },
     preferences: isRecord(data.preferences) ? (data.preferences as VibeData['preferences']) : {},
-    customPlaylists: isRecord(data.customPlaylists) ? (data.customPlaylists as VibeData['customPlaylists']) : {},
-    playlistOverrides: isRecord(data.playlistOverrides) ? (data.playlistOverrides as VibeData['playlistOverrides']) : {},
+    customPlaylists: ownMap(data.customPlaylists),
+    playlistOverrides: ownMap(data.playlistOverrides),
   };
 }
 

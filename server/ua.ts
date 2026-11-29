@@ -31,7 +31,9 @@ const BROWSERS: [RegExp, string][] = [
   [/UCBrowser\//, 'UC Browser'],
   [/Firefox\/|FxiOS\//, 'Firefox'],
   [/CriOS\/|Chrome\/|Chromium\//, 'Chrome'],
-  [/Version\/[\d.]+.*Safari\//, 'Safari'],
+  // Anchored lookaheads, each one linear scan: `Version\/[\d.]+.*Safari\/` backtracked
+  // quadratically on a long header with no "Safari/" in it.
+  [/^(?=.*Version\/\d)(?=.*Safari\/)/, 'Safari'],
 ];
 
 const SYSTEMS: [RegExp, string][] = [
@@ -46,7 +48,8 @@ const SYSTEMS: [RegExp, string][] = [
 const BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|fetch|curl|wget|python|node-fetch|axios/i;
 
 export function classify(userAgent: string | null, hints: Hints = {}): Client {
-  const ua = userAgent ?? '';
+  // Real User-Agents are a few hundred characters; the header itself is unbounded.
+  const ua = (userAgent ?? '').slice(0, 512);
   let browser = BROWSERS.find(([pattern]) => pattern.test(ua))?.[1] ?? 'Other';
   let os = SYSTEMS.find(([pattern]) => pattern.test(ua))?.[1] ?? 'Other';
   // Brave says it is Chrome; only the page (navigator.brave) can tell.

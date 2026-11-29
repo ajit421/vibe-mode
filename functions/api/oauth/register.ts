@@ -6,8 +6,13 @@ import { CORS_HEADERS, MAX_CLIENTS, oauthError, validRedirect, withCors } from '
 // only — no secrets — so PKCE is what binds a code to the app that asked.
 // Open to anyone, so limited per address and in total.
 
-/** When registration is full, clients older than this are cleared to make room. */
-const CLIENT_MAX_AGE_MS = 90 * 86_400_000;
+/**
+ * When registration is full, the oldest clients past this age are cleared to make
+ * room — never younger ones, so an app half-way through signing in keeps its client.
+ */
+const CLIENT_MIN_AGE_MS = 60 * 60_000;
+/** How many go at once when full. */
+const CLEAR_AT_ONCE = 1_000;
 /** Redirect URIs one app may register. */
 const MAX_REDIRECTS = 10;
 
@@ -36,10 +41,17 @@ export const onRequestPost: Handler = async ({ env, request }) => {
   if ((count ?? 0) >= MAX_CLIENTS) {
     // Nothing else ever deletes a registration, and every new connection makes
     // one, so the table would fill once and refuse every assistant for good.
-    // When full, old ones go: tokens don't reference a client, so a connected
-    // assistant keeps working; one that registered long ago and asks to sign
-    // in again is told its client is unknown, and registers anew.
-    await env.DB.prepare('DELETE FROM oauth_clients WHERE created_at < ?').bind(now - CLIENT_MAX_AGE_MS).run();
+    // When full, the oldest go: tokens don't reference a client, so a connected
+    // assistant keeps working; one whose client went and asks to sign in again is
+    // told its client is unknown, and registers anew. Clearing by age alone (it
+    // used to be "older than 90 days") let anyone fill the table once and lock out
+    // every new assistant for three months; now a flood has to keep going.
+    await env.DB.prepare(
+      `DELETE FROM oauth_clients WHERE client_id IN
+         (SELECT client_id FROM oauth_clients WHERE created_at < ? ORDER BY created_at LIMIT ?)`,
+    )
+      .bind(now - CLIENT_MIN_AGE_MS, CLEAR_AT_ONCE)
+      .run();
     count = await env.DB.prepare('SELECT COUNT(*) AS n FROM oauth_clients').first<number>('n');
     if ((count ?? 0) >= MAX_CLIENTS) return oauthError(503, 'temporarily_unavailable', 'Registration is full.');
   }

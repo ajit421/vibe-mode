@@ -453,10 +453,10 @@ D1 database `vibe-mode`, bound as `DB`. Schema in `migrations/`.
 | `oauth_clients`, `oauth_codes` | OAuth registrations and one-time codes |
 | `visits` | Daily counts per browser/OS/device/country |
 | `listeners` | One "now playing" row per tab, swept after 10 min |
-| `listen_daily` | Listening minutes per day, mode, playlist, song |
+| `listen_daily` | Listening minutes per day, mode, playlist, song (kept 400 days) |
 | `profile_listens` | The same, per account |
 | `sessions` | One row per tab visit, linked to its account, kept 90 days |
-| `events_daily` | Feature-use counts per day |
+| `events_daily` | Feature-use counts per day (kept 400 days) |
 
 ---
 

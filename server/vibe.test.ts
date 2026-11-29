@@ -157,3 +157,22 @@ describe('what an assistant can change, checked like the Customize panel', () =>
     expect(() => updatePlaylist(data, 'metro', 'nope', {})).toThrow(/no playlist/);
   });
 });
+
+describe("stored keys never reach Object.prototype (audit run-1)", () => {
+  const polluted = () => ["name", "hidden", "deleted", "quotes"].filter((key) => Object.prototype.hasOwnProperty.call(Object.prototype, key));
+
+  it("drops added modes whose id is not a listener-added id", () => {
+    const data = asVibeData(JSON.parse('{"customization":{"added":[{"id":"__proto__","baseId":"metro"},{"id":"my-abcd1234","baseId":"metro"}],"edits":{},"order":[]}}'));
+    expect(data.customization.added.map((mode) => mode.id)).toEqual(["my-abcd1234"]);
+    expect(() => updateMode(data, "__proto__", { name: "X", hidden: false })).toThrow(ToolError);
+    expect(polluted()).toEqual([]);
+  });
+
+  it("keeps an own \"__proto__\" key in stored maps as plain data", () => {
+    const data = asVibeData(JSON.parse('{"customization":{"edits":{"__proto__":{"name":"x"}},"added":[],"order":[]},"customPlaylists":{"__proto__":[]}}'));
+    updateMode(data, "metro", { name: "Metro 2", hidden: false });
+    removeMode(data, "metro");
+    expect(polluted()).toEqual([]);
+    expect(JSON.parse(JSON.stringify(data)).customization.edits.metro.name).toBe("Metro 2");
+  });
+});

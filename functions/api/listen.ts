@@ -1,4 +1,5 @@
-import { fail, isKey, overLimit, memberForKey, readText, SAFE_ID, type Handler } from '../../server/lib';
+import { PLAYLISTS } from '../../src/music/playlists';
+import { fail, isKey, overBudget, overLimit, memberForKey, readText, SAFE_ID, type Handler } from '../../server/lib';
 import { classify, countryOf } from '../../server/ua';
 
 // "Now playing", and the listening time behind the admin page's minutes per
@@ -18,6 +19,11 @@ const SWEEP_ODDS = 0.05;
 /** The longest gap between two pings still counted as listening (pings come every 60 s). */
 const CREDIT_MS = 150_000;
 
+/** Built-in playlists by id, with the name the site ships. */
+const SHIPPED_PLAYLISTS = new Map(Object.values(PLAYLISTS).flat().map((list) => [list.id, list.name]));
+/** Pings one account may send per 10 minutes: a playing tab sends ten, plus one per pause. */
+const PING_BUDGET = 40;
+
 const text = (value: unknown, max: number): string | null =>
   typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : null;
 
@@ -32,14 +38,25 @@ export const onRequestPost: Handler = async ({ env, request }) => {
   }
   if (!body || typeof body !== 'object' || !isKey(body.tab as string)) return fail(400, 'Bad request.');
   if (typeof body.mode !== 'string' || !SAFE_ID.test(body.mode)) return fail(400, 'Bad request.');
-  const playlist = typeof body.playlist === 'string' && SAFE_ID.test(body.playlist) ? body.playlist : null;
+  // Only the site's own modes and playlists are kept by id and name. A listener's
+  // own is random and unique to them (and its name is theirs), so it is kept as a
+  // kind: these totals outlive "Delete my cloud copy" and must not point at a person.
+  const ownMode = !Object.hasOwn(PLAYLISTS, body.mode);
+  const mode = ownMode ? 'own-mode' : body.mode;
+  const modeName = ownMode ? 'own mode' : text(body.modeName, 60);
+  const listId = typeof body.playlist === 'string' && SAFE_ID.test(body.playlist) ? body.playlist : null;
+  const shipped = listId ? SHIPPED_PLAYLISTS.get(listId) : undefined;
+  const playlist = listId && (shipped ? listId : 'own-playlist');
+  const playlistName = listId && (shipped ?? 'own playlist');
+
+  // The key first: a guest's ping costs one lookup and nothing else.
+  const who = typeof body.key === 'string' ? await memberForKey(env, body.key) : null;
+  if (!who) return new Response(null, { status: 204 }); // not signed in: nothing is kept
+  if (overBudget(`listen|${who.profileId}`, 1, PING_BUDGET, 10 * 60_000)) return new Response(null, { status: 204 });
 
   // Coarse buckets from the request itself (server/ua.ts); the header is not kept.
   const client = classify(request.headers.get('User-Agent'), { brave: body.brave === true, touch: body.touch === true });
   if (client.device === 'bot') return new Response(null, { status: 204 });
-
-  const who = typeof body.key === 'string' ? await memberForKey(env, body.key) : null;
-  if (!who) return new Response(null, { status: 204 }); // not signed in: nothing is kept
 
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
@@ -73,14 +90,15 @@ export const onRequestPost: Handler = async ({ env, request }) => {
        ON CONFLICT (tab) DO UPDATE SET mode = excluded.mode, mode_name = excluded.mode_name,
          playlist = excluded.playlist, playlist_name = excluded.playlist_name, track = excluded.track,
          playing = excluded.playing, seen_at = excluded.seen_at, browser = excluded.browser,
-         os = excluded.os, device = excluded.device, country = excluded.country,
-         profile_id = excluded.profile_id`,
+         os = excluded.os, device = excluded.device, country = excluded.country
+       -- The row stays with its account (see functions/api/session.ts).
+       WHERE listeners.profile_id = excluded.profile_id`,
     ).bind(
       body.tab,
-      body.mode,
-      text(body.modeName, 60),
+      mode,
+      modeName,
       playlist,
-      text(body.playlistName, 80),
+      playlistName,
       text(body.track, 200),
       body.playing === true ? 1 : 0,
       now,

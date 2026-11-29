@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Env } from './lib';
-import { hashKey, newKey } from './lib';
+import { hashKey, newKey, readText } from './lib';
 import * as config from '../functions/api/config';
 import * as profile from '../functions/api/profile';
 import * as uploads from '../functions/api/uploads/[mode]';
@@ -21,7 +21,7 @@ import * as oauthRegister from '../functions/api/oauth/register';
 import * as oauthClient from '../functions/api/oauth/client';
 import * as oauthAuthorize from '../functions/api/oauth/authorize';
 import * as oauthToken from '../functions/api/oauth/token';
-import { challengeOf } from './oauth';
+import { MAX_CLIENTS, challengeOf } from './oauth';
 import { verifyGoogle } from './google';
 
 // Google's token check is swapped for a fake here (server/google.test.ts
@@ -1067,5 +1067,178 @@ describe('/mcp — the MCP server for AI assistants', () => {
 
     // Without the token set, the same link is nobody's.
     expect((await rpc(OWNER, 'tools/list')).status).toBe(401);
+  });
+});
+
+describe('security audit fixes (run-1) — each lead stays closed', () => {
+  const OWNER = 'o'.repeat(40);
+  const CHROME =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  const tabOf = (c: string) => c.repeat(43);
+  const beacon = (key: string, body: object) =>
+    call(
+      session.onRequestPost,
+      api('/api/session', { method: 'POST', body: JSON.stringify({ key, ...body }), headers: { 'User-Agent': CHROME } }),
+    );
+  const ping = (key: string, body: object) =>
+    call(
+      listen.onRequestPost,
+      api('/api/listen', { method: 'POST', body: JSON.stringify({ key, ...body }), headers: { 'User-Agent': CHROME } }),
+    );
+  const profileOf = async (key: string) =>
+    env.DB.prepare('SELECT profile_id FROM device_keys WHERE key_hash = ?').bind(await hashKey(key)).first<string>('profile_id');
+  const mcpCall = (key: string, method: string, params: object = {}) =>
+    call(
+      mcp.onRequest,
+      new Request('https://vibe-mode.pages.dev/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      }),
+      { params: { path: [] } },
+    );
+
+  it('a stored "__proto__" mode id cannot reach Object.prototype or break /mcp for anyone', async () => {
+    const attacker = newKey();
+    const other = newKey();
+    await save(attacker, { app: 'vibe-mode', customization: { added: [{ id: '__proto__', baseId: 'metro' }], edits: {}, order: [] } });
+    await save(other);
+    const edit = await mcpCall(attacker, 'tools/call', { name: 'update_mode', arguments: { mode: '__proto__', name: 'X', hidden: false } });
+    expect(edit.status).toBe(200);
+    expect(Object.prototype.hasOwnProperty.call(Object.prototype, 'name')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(Object.prototype, 'hidden')).toBe(false);
+    expect((await mcpCall(other, 'tools/list')).status).toBe(200);
+  });
+
+  it('a session report writes one row per distinct event, within an account budget', async () => {
+    const key = newKey();
+    await member(key);
+    const same = Array.from({ length: 60 }, () => ({ name: 'panel', detail: 'x', n: 1 }));
+    expect((await beacon(key, { tab: tabOf('a'), openMs: 1000, events: same })).status).toBe(204);
+    const rows = await env.DB.prepare('SELECT COUNT(*) AS n, SUM(count) AS total FROM events_daily').first<{ n: number; total: number }>();
+    expect(rows).toEqual({ n: 1, total: 60 });
+
+    // 60 distinct events + the visit = 61 rows a report; the budget is 300 per 10 minutes.
+    const distinct = (r: number) => Array.from({ length: 60 }, (_, i) => ({ name: 'e', detail: `r${r}-${i}`, n: 1 }));
+    for (let r = 0; r < 10; r++) await beacon(key, { tab: tabOf('b'), openMs: 1000, events: distinct(r) });
+    const written = await env.DB.prepare("SELECT COUNT(*) AS n FROM events_daily WHERE name = 'e'").first<number>('n');
+    expect(written).toBeLessThanOrEqual(300);
+    expect(written).toBeGreaterThan(0);
+  });
+
+  it('a visit stays with its account: not moved to the next account, not re-linked after deletion', async () => {
+    const a = newKey();
+    const b = newKey();
+    await member(a);
+    await member(b);
+    const tab = tabOf('c');
+    await beacon(a, { tab, openMs: 5000, firstMode: 'metro' });
+    await beacon(b, { tab, openMs: 6000 });
+    const owner = () => env.DB.prepare('SELECT profile_id FROM sessions WHERE tab = ?').bind(tab).first<string | null>('profile_id');
+    expect(await owner()).toBe(await profileOf(a));
+
+    expect((await call(profile.onRequestDelete, api('/api/profile', { method: 'DELETE', key: a }))).ok).toBe(true);
+    expect(await owner()).toBeNull();
+    await beacon(b, { tab, openMs: 7000 });
+    expect(await owner()).toBeNull();
+  });
+
+  it('keeps only the kind of a visitor’s own mode and playlist in listening totals', async () => {
+    const key = newKey();
+    await member(key);
+    const tab = tabOf('d');
+    const body = { tab, mode: 'my-abcd1234', modeName: 'Mine', playlist: 'custom-abcd1234', playlistName: 'Mix', track: 'Song', playing: true };
+    await ping(key, body);
+    await env.DB.prepare('UPDATE listeners SET seen_at = seen_at - 30000 WHERE tab = ?').bind(tab).run();
+    await ping(key, body);
+    const rows = await env.DB.prepare('SELECT mode, mode_name, playlist, playlist_name FROM listen_daily').all();
+    expect(rows.results).toEqual([{ mode: 'own-mode', mode_name: 'own mode', playlist: 'own-playlist', playlist_name: 'own playlist' }]);
+    await beacon(key, { tab: tabOf('e'), openMs: 10, firstMode: 'my-abcd1234', events: [{ name: 'player_error', detail: 'custom-abcd1234' }] });
+    expect(await env.DB.prepare('SELECT first_mode FROM sessions').first('first_mode')).toBe('own mode');
+    expect(await env.DB.prepare('SELECT detail FROM events_daily').first('detail')).toBe('own playlist');
+  });
+
+  it('sweeps site-wide daily totals after a while', async () => {
+    const key = newKey();
+    await member(key);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO events_daily (day, name, detail, count) VALUES ('2020-01-01', 'old', '', 1)"),
+      env.DB.prepare("INSERT INTO listen_daily (day, mode, playlist, track, ms) VALUES ('2020-01-01', 'metro', '', '', 1)"),
+    ]);
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      await beacon(key, { tab: tabOf('f'), openMs: 10 });
+    } finally {
+      random.mockRestore();
+    }
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM events_daily WHERE day = '2020-01-01'").first('n')).toBe(0);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM listen_daily WHERE day = '2020-01-01'").first('n')).toBe(0);
+  });
+
+  it('a profile SQLite cannot parse does not break the admin overview', async () => {
+    const key = newKey();
+    await save(key, { app: 'vibe-mode', deep: JSON.parse('['.repeat(5000) + ']'.repeat(5000)) });
+    const response = await call(admin.onRequestGet, api('/api/admin', { headers: { Authorization: `Bearer ${OWNER}` } }), {
+      env: { MCP_ADMIN_TOKEN: OWNER },
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it('parallel picture uploads cannot pass the per-account budget', async () => {
+    const key = newKey();
+    await save(key);
+    const put = (mode: string) =>
+      call(uploads.onRequestPut, api(`/api/uploads/${mode}`, { method: 'PUT', key, body: still(1_400_000) }), { params: { mode } });
+    const answers = await Promise.all(['m1', 'm2', 'm3', 'm4', 'm5'].map(put));
+    expect(answers.filter((r) => r.status === 200).length).toBe(2);
+    const total = await env.DB.prepare('SELECT SUM(LENGTH(still)) AS n FROM uploads').first<number>('n');
+    expect(total).toBeLessThanOrEqual(3_500_000);
+  });
+
+  it('a full OAuth client table makes room instead of locking out new assistants', async () => {
+    const register = () =>
+      call(
+        oauthRegister.onRequestPost,
+        api('/api/oauth/register', { method: 'POST', body: JSON.stringify({ redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] }) }),
+      );
+    // One statement: row-by-row inserts of 10 000 clients are too slow for a test.
+    const fill = (createdAt: number) =>
+      env.DB.prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+         INSERT INTO oauth_clients (client_id, name, redirect_uris, created_at) SELECT 'c' || i, 'x', '[]', ?2 FROM n`,
+      )
+        .bind(MAX_CLIENTS, createdAt)
+        .run();
+    await fill(Date.now()); // a flood this hour: young clients are kept
+    expect((await register()).status).toBe(503);
+    await env.DB.prepare('DELETE FROM oauth_clients').run();
+    await fill(Date.now() - 2 * 3_600_000); // full of clients over an hour old
+    expect((await register()).status).toBe(201);
+    expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM oauth_clients').first('n')).toBeLessThanOrEqual(MAX_CLIENTS);
+  }, 60_000);
+
+  it('readText stops reading a chunked body once it is past the limit', async () => {
+    let pulled = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulled >= 64_000) return controller.close();
+        pulled += 1_000;
+        controller.enqueue(new Uint8Array(1_000).fill(97));
+      },
+    });
+    const request = new Request('https://vibe-mode.pages.dev/api/visit', { method: 'POST', body: stream, duplex: 'half' } as RequestInit);
+    expect(await readText(request, 400)).toBeNull();
+    expect(pulled).toBeLessThan(5_000);
+    expect(await readText(new Request('https://x/', { method: 'POST', body: 'héllo' }), 400)).toBe('héllo');
+  });
+
+  it('the token endpoint caps its body and answers a null body without crashing', async () => {
+    const send = (body: string, type: string) =>
+      call(oauthToken.onRequestPost, api('/api/oauth/token', { method: 'POST', headers: { 'Content-Type': type }, body }));
+    const big = await send(`grant_type=x&${'a=b&'.repeat(20_000)}`, 'application/x-www-form-urlencoded');
+    expect(big.status).toBe(400);
+    expect(((await big.json()) as { error: string }).error).toBe('invalid_request');
+    expect((await send('null', 'application/json')).status).toBe(400);
+    expect((await send('grant_type=password', 'application/x-www-form-urlencoded')).status).toBe(400);
   });
 });

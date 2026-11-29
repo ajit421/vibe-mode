@@ -1,4 +1,4 @@
-import { addKey, hashKey, json, overLimit, type Handler } from '../../../server/lib';
+import { addKey, hashKey, json, overLimit, readText, type Handler } from '../../../server/lib';
 import { CORS_HEADERS, PKCE, challengeOf, oauthError, withCors } from '../../../server/oauth';
 
 // The token step (RFC 6749 §4.1.3 + PKCE): the app trades its one-time code
@@ -14,15 +14,18 @@ export const onRequestPost: Handler = async ({ env, request }) => {
   if (overLimit(request, 'oauth-token', 60, 10 * 60_000)) {
     return oauthError(429, 'temporarily_unavailable', 'Too many requests from here. Try again later.');
   }
-  // Form-encoded, as OAuth says; JSON accepted too.
-  let fields: Record<string, string> = {};
+  // Form-encoded, as OAuth says; JSON accepted too. Read through readText like
+  // every other open endpoint: request.json()/formData() would buffer any size.
+  const text = await readText(request, 10_000);
+  if (text === null) return oauthError(400, 'invalid_request', 'Request too large.');
+  let fields: Record<string, unknown>;
   try {
     const type = request.headers.get('Content-Type') ?? '';
-    if (type.includes('application/json')) fields = (await request.json()) as Record<string, string>;
-    else fields = Object.fromEntries([...(await request.formData()).entries()].map(([k, v]) => [k, String(v)]));
+    fields = type.includes('application/json') ? JSON.parse(text) : Object.fromEntries(new URLSearchParams(text));
   } catch {
     return oauthError(400, 'invalid_request', 'Unreadable request.');
   }
+  if (!fields || typeof fields !== 'object') return oauthError(400, 'invalid_request', 'Unreadable request.');
   const { grant_type, code, redirect_uri, client_id, code_verifier } = fields;
   if (grant_type !== 'authorization_code') {
     return oauthError(400, 'unsupported_grant_type', 'Only authorization_code is supported.');

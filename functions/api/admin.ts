@@ -163,16 +163,20 @@ async function overview(env: Env, url: URL): Promise<Response> {
          LIMIT ?2 OFFSET ?3
        )
        SELECT p.id, page.google, p.created_at, p.version, octet_length(p.data) AS data_bytes,
-         COALESCE(json_array_length(p.data, '$.customization.added'), 0) AS added_modes,
-         (SELECT COUNT(*) FROM json_each(p.data, '$.customization.edits')) AS edited_modes,
+         COALESCE(json_array_length(p.doc, '$.customization.added'), 0) AS added_modes,
+         (SELECT COUNT(*) FROM json_each(p.doc, '$.customization.edits')) AS edited_modes,
          (SELECT COALESCE(SUM(CASE WHEN type = 'array' THEN json_array_length(value) ELSE 0 END), 0)
-            FROM json_each(p.data, '$.customPlaylists')) AS playlists,
+            FROM json_each(p.doc, '$.customPlaylists')) AS playlists,
          (SELECT COUNT(*) FROM device_keys k WHERE k.profile_id = p.id) AS devices,
          (SELECT COUNT(*) FROM uploads u WHERE u.profile_id = p.id) AS uploads,
          (SELECT seen_at FROM remote_state r WHERE r.profile_id = p.id) AS seen_at,
          page.last_visit,
          (SELECT COALESCE(SUM(ms), 0) FROM profile_listens pl WHERE pl.profile_id = p.id) AS listened_ms
-       FROM page JOIN profiles p ON p.id = page.id
+       -- json_valid first: a document SQLite cannot parse (malformed, or nested past
+       -- its depth limit, which V8 happily accepts) would otherwise raise an error
+       -- that fails this whole batch, and the overview for every admin.
+       FROM page JOIN (SELECT id, created_at, version, data,
+           CASE WHEN json_valid(data) THEN data ELSE '{}' END AS doc FROM profiles) p ON p.id = page.id
        ORDER BY MAX(p.version, COALESCE(page.last_visit, 0)) DESC`,
     ).bind(q, PAGE + 1, offset),
     env.DB.prepare(

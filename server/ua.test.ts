@@ -55,3 +55,12 @@ describe('classify', () => {
     expect(classify(null)).toEqual({ browser: 'Other', os: 'Other', device: 'bot' });
   });
 });
+
+describe("a long User-Agent costs linear time (audit run-1)", () => {
+  it("classifies a huge header with no Safari/ in it quickly", () => {
+    const start = performance.now();
+    classify("Version/" + "1".repeat(200_000));
+    classify("Version/1 ".repeat(20_000));
+    expect(performance.now() - start).toBeLessThan(200);
+  });
+});
