@@ -76,6 +76,8 @@ const PLAYER_ACTIONS = [
   'play', 'pause', 'next', 'previous', 'mute', 'unmute', 'set_volume', 'switch_mode', 'select_playlist',
   'play_track', 'shuffle_on', 'shuffle_off', 'repeat_on', 'repeat_off', 'sleep', 'stop_demo',
 ] as const;
+/** The actions a tab from before demo mode understands; the rest need a reloaded tab. */
+const OLD_ACTIONS = new Set<string>(PLAYER_ACTIONS.slice(0, 9));
 
 export function buildServer(env: Env, access: Access): McpServer {
   const server = new McpServer(
@@ -314,6 +316,17 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
   const NOT_LISTENING =
     'No Vibe Mode tab is listening. Ask the person to open vibe-mode.pages.dev, sign in, and switch on "Let AI control this tab" in the Account panel.';
 
+  /**
+   * A tab loaded before demo mode shipped takes commands off the queue but
+   * ignores the ones it doesn't know — play_now included — so the assistant
+   * said "now playing" while the old playlist went on. Such a tab's report has
+   * no `demo` field (src/components/RemoteControl.tsx sends it, null or not).
+   */
+  const isOutdated = (state: Record<string, unknown>) => !('demo' in state);
+  const OUTDATED =
+    'The Vibe Mode tab is running an older version of the site that can’t do this. ' +
+    'Ask the person to reload the Vibe Mode tab (and switch "Let AI control this tab" on again if it is off), then try again.';
+
   /** Queues a command for the listening tab, which runs it on its next poll (every ~4 s). */
   const queue = async (action: string, value: string | null) => {
     const now = Date.now();
@@ -357,7 +370,9 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
       },
     },
     guard(async ({ action, value }) => {
-      if (!(await listening())) return problem(NOT_LISTENING);
+      const state = await listening();
+      if (!state) return problem(NOT_LISTENING);
+      if (!OLD_ACTIONS.has(action) && isOutdated(state)) return problem(OUTDATED);
       if (action === 'set_volume' && !/^\d{1,3}$/.test(value ?? '')) throw new ToolError('set_volume needs a value from 0 to 100.');
       if (action === 'play_track' && !/^\d{1,4}$/.test(value ?? '')) throw new ToolError('play_track needs a track number (1 = first).');
       if (action === 'sleep' && !/^\d{1,3}$/.test(value ?? '')) throw new ToolError('sleep needs minutes (0 turns the timer off).');
@@ -375,6 +390,7 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
         'Play any YouTube playlist, video or set of videos right away in the listening tab, in demo mode: it plays instead of ' +
         'the current playlist and does NOT change any saved playlist. Use it for "play this playlist", "play <song name>", ' +
         '"try this". For a song or artist by name, find its YouTube video link with your web search first. ' +
+        'It starts within ~4 seconds; check with player_status (its "demo" field names what is playing) before telling the person it is on. ' +
         'Picking a saved playlist or control_player stop_demo ends the demo; the person can also press "Save" to keep it ' +
         '(or you can, with add_playlist).',
       inputSchema: {
@@ -383,7 +399,9 @@ function registerVisitorTools(server: McpServer, env: Env, profileId: string) {
       },
     },
     guard(async ({ link, name }) => {
-      if (!(await listening())) return problem(NOT_LISTENING);
+      const state = await listening();
+      if (!state) return problem(NOT_LISTENING);
+      if (isOutdated(state)) return problem(OUTDATED);
       const source = normaliseSource(link);
       if (!source) throw new ToolError('That isn’t a YouTube playlist or video link (or id). Use a link with "list=" or "v=".');
       const label = name?.trim().slice(0, 60) || 'Demo';

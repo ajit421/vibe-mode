@@ -1028,7 +1028,13 @@ describe('/mcp — the MCP server for AI assistants', () => {
     const key = newKey();
     await save(key, { app: 'vibe-mode', customPlaylists: {} });
     expect((await tool(key, 'play_now', { link: 'https://youtu.be/dQw4w9WgXcQ' })).content[0].text).toMatch(/No Vibe Mode tab is listening/);
+    // A tab from before demo mode (no `demo` in its report) would drop the command: say so instead.
     await poll(key, { state: { mode: 'metro', playing: false } });
+    expect((await tool(key, 'play_now', { link: 'dQw4w9WgXcQ' })).content[0].text).toMatch(/reload the Vibe Mode tab/);
+    expect((await tool(key, 'control_player', { action: 'shuffle_on' })).content[0].text).toMatch(/reload/);
+    expect((await tool(key, 'control_player', { action: 'pause' })).isError).toBeFalsy(); // old commands still go
+    await poll(key, {}); // takes the pause
+    await poll(key, { state: { mode: 'metro', playing: false, demo: null } });
     const before = await env.DB.prepare('SELECT data, version FROM profiles').first();
 
     expect((await tool(key, 'play_now', { link: 'not a link' })).isError).toBe(true);
