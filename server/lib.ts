@@ -10,12 +10,11 @@ import { MAX_IMAGE_LENGTH, UPLOAD_BUDGET } from '../src/themes/limits';
  * *is* the credential, like a long unguessable link; see
  * migrations/0002_profiles.sql.
  *
- * Cloud features are for visitors signed in with Google (the "premium" tier):
- * a profile counts as signed in when it is linked to a Google account
- * (google_accounts). Google sign-in (functions/api/google.ts), a sync link
- * from a signed-in device, and an assistant's OAuth sign-in (/mcp) are the
+ * Everything the server stores is for visitors signed in with Google: every
+ * profile is linked to a Google account (google_accounts). Google sign-in
+ * (functions/api/google.ts) and an assistant's OAuth sign-in (/mcp) are the
  * only ways to get a key — `signedIn()` below is the gate every cloud
- * endpoint checks. Nothing here checks a password.
+ * endpoint checks. A visitor who isn't signed in sends the server nothing.
  */
 
 export interface Env {
@@ -39,7 +38,7 @@ export type Handler = PagesFunction<Env>;
 export { MAX_IMAGE_LENGTH, UPLOAD_BUDGET };
 /** A profile's text data, in UTF-8 bytes. Generous — it is typed text — but bounded, and well under D1's ~2 MB per value. */
 export const DATA_LIMIT = 1_000_000;
-/** Device keys per profile: every browser, sync link and AI assistant sign-in mints one. */
+/** Device keys per profile: every browser and AI assistant sign-in mints one. */
 export const MAX_KEYS = 25;
 /** One profile may save at most this often; the browser waits 2s between saves anyway. */
 export const MIN_SAVE_INTERVAL_MS = 1_000;
@@ -64,11 +63,6 @@ export function bytesToBase64Url(bytes: Uint8Array): string {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-export function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
-  const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
 /** A fresh device key: 32 random bytes. */
@@ -124,9 +118,7 @@ export async function accountOf(env: Env, profileId: string): Promise<Account | 
 
 /**
  * The gate on every cloud feature: the caller's profile and its Google
- * account — or the answer to send instead. 401 = unknown key (the browser
- * forgets it). 403 { google: true } = a cloud copy from before Google became
- * the way in: the browser keeps its key, and signing in with Google links it.
+ * account — or a 401, on which the browser forgets its key.
  */
 export async function signedIn(
   env: Env,
@@ -135,14 +127,14 @@ export async function signedIn(
   const who = await caller(env, request);
   if (!who) return fail(401, 'Unknown key.');
   const account = await accountOf(env, who.profileId);
-  if (!account) return json({ error: 'Sign in with Google to use cloud save.', google: true }, 403);
+  if (!account) return fail(401, 'Sign in with Google.');
   return { ...who, account };
 }
 
 /**
  * Like `profileForKey`, but only for a profile signed in with Google. The MCP
  * server passes `assistant: true` (an assistant's scoped token is meant for
- * it); the analytics pings don't — only a browser's own key links activity.
+ * it); the usage reports don't — only a browser's own key counts there.
  */
 export async function memberForKey(
   env: Env,
@@ -174,8 +166,8 @@ export async function profileForKey(
 }
 
 /**
- * Mints another key for a profile (a sync link, a Google sign-in, an AI
- * assistant — the last with scope 'mcp'). Null at the cap.
+ * Mints another key for a profile (a Google sign-in, or an AI assistant with
+ * scope 'mcp'). Null at the cap.
  */
 export async function addKey(env: Env, profileId: string, scope: 'mcp' | null = null): Promise<string | null> {
   const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM device_keys WHERE profile_id = ?')
@@ -190,11 +182,10 @@ export async function addKey(env: Env, profileId: string, scope: 'mcp' | null = 
 }
 
 /**
- * After a sign-in has minted a new key: drops the key the signing-in browser
- * sent, which it is about to replace. Otherwise every sign-in leaves one
- * behind, and with no "sign out this browser" a profile fills up to MAX_KEYS
- * and refuses further sign-ins. Only that one key goes — other devices on
- * the old profile keep theirs.
+ * Drops the key the caller sent: on "Sign out" (functions/api/keys.ts), and
+ * after a sign-in has minted the key that replaces it — otherwise every
+ * sign-in leaves one behind and a profile fills up to MAX_KEYS. Only that one
+ * key goes; other devices keep theirs.
  */
 export async function retireCallerKey(env: Env, request: Request): Promise<void> {
   const key = bearer(request);
@@ -204,12 +195,10 @@ export async function retireCallerKey(env: Env, request: Request): Promise<void>
     .first<string>('profile_id');
   if (!left) return;
   // The profile this browser leaves: if nothing can reach it any more (no
-  // other device, sync link or Google account — or old passkey/password), it is data nobody
-  // can ever open again — up to 3.5 MB of pictures included — so it goes.
+  // other device or Google account), it is data nobody can ever open again —
+  // up to 3.5 MB of pictures included — so it goes.
   const reachable = await env.DB.prepare(
     `SELECT EXISTS (SELECT 1 FROM device_keys WHERE profile_id = ?1)
-         OR EXISTS (SELECT 1 FROM passkeys WHERE profile_id = ?1)
-         OR EXISTS (SELECT 1 FROM logins WHERE profile_id = ?1)
          OR EXISTS (SELECT 1 FROM google_accounts WHERE profile_id = ?1) AS kept`,
   )
     .bind(left)
@@ -226,8 +215,6 @@ export async function retireCallerKey(env: Env, request: Request): Promise<void>
 export async function deleteProfile(env: Env, id: string): Promise<void> {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM uploads WHERE profile_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM passkeys WHERE profile_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM logins WHERE profile_id = ?').bind(id),
     env.DB.prepare('DELETE FROM google_accounts WHERE profile_id = ?').bind(id),
     env.DB.prepare('DELETE FROM profile_listens WHERE profile_id = ?').bind(id),
     env.DB.prepare('DELETE FROM oauth_codes WHERE profile_id = ?').bind(id),

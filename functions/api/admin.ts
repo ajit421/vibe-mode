@@ -12,13 +12,14 @@ import { verifyGoogle } from '../../server/google';
 //
 //   GET /api/admin                      totals, who is listening now,
 //                                       site defaults, and a page of visitors
-//       ?q=<username or id start>       … only visitors that match
+//       ?q=<email or id start>          … only visitors that match
 //       &offset=<n>                     … the next page
 //   GET /api/admin?user=<profile id>    one visitor: everything stored for them
 //
-// Besides what visitors save, it shows the anonymous "now playing" pings
-// (functions/api/listen.ts), which the app tells visitors about. There is no
-// IP, page view or location log; adding one would need a privacy notice first.
+// Every number here comes from visitors signed in with Google — a visitor who
+// isn't signed in sends nothing (functions/api/{visit,listen,session}.ts).
+// There is no IP, page view or location log; adding one would need a privacy
+// notice first.
 
 const DAY_MS = 86_400_000;
 /** A tab counts as listening if it polled this recently (it polls every 4 s); as in server/mcp.ts. */
@@ -36,7 +37,6 @@ const dayOf = (now: number, days = 0) => new Date(now - days * DAY_MS).toISOStri
 
 interface AdminVisitor {
   id: string;
-  username: string | null;
   google: string | null;
   created_at: number;
   /** Last change: every save and every MCP edit sets it to the time. */
@@ -117,7 +117,6 @@ async function overview(env: Env, url: URL): Promise<Response> {
     sessions,
     lengths,
     speed,
-    returning,
     ...buckets
   ] = await env.DB.batch([
     env.DB.prepare(
@@ -155,16 +154,15 @@ async function overview(env: Env, url: URL): Promise<Response> {
     // made every load parse every profile, heading for D1's time limit.
     env.DB.prepare(
       `WITH page AS (
-         SELECT p.id, l.username, g.email AS google,
+         SELECT p.id, g.email AS google,
            (SELECT MAX(last_at) FROM sessions s WHERE s.profile_id = p.id) AS last_visit
          FROM profiles p
-           LEFT JOIN logins l ON l.profile_id = p.id
            LEFT JOIN google_accounts g ON g.profile_id = p.id
-         WHERE ?1 = '' OR instr(p.id, ?1) = 1 OR instr(l.username, ?1) > 0 OR instr(lower(g.email), ?1) > 0
+         WHERE ?1 = '' OR instr(p.id, ?1) = 1 OR instr(lower(g.email), ?1) > 0
          ORDER BY MAX(p.version, COALESCE(last_visit, 0)) DESC
          LIMIT ?2 OFFSET ?3
        )
-       SELECT p.id, page.username, page.google, p.created_at, p.version, octet_length(p.data) AS data_bytes,
+       SELECT p.id, page.google, p.created_at, p.version, octet_length(p.data) AS data_bytes,
          COALESCE(json_array_length(p.data, '$.customization.added'), 0) AS added_modes,
          (SELECT COUNT(*) FROM json_each(p.data, '$.customization.edits')) AS edited_modes,
          (SELECT COALESCE(SUM(CASE WHEN type = 'array' THEN json_array_length(value) ELSE 0 END), 0)
@@ -178,8 +176,8 @@ async function overview(env: Env, url: URL): Promise<Response> {
        ORDER BY MAX(p.version, COALESCE(page.last_visit, 0)) DESC`,
     ).bind(q, PAGE + 1, offset),
     env.DB.prepare(
-      `SELECT r.profile_id, l.username, r.state, r.seen_at
-       FROM remote_state r LEFT JOIN logins l ON l.profile_id = r.profile_id
+      `SELECT r.profile_id, g.email AS google, r.state, r.seen_at
+       FROM remote_state r LEFT JOIN google_accounts g ON g.profile_id = r.profile_id
        WHERE r.seen_at > ? ORDER BY r.seen_at DESC LIMIT 50`,
     ).bind(now - LISTENING_MS),
     env.DB.prepare('SELECT kind, id, value FROM defaults ORDER BY kind, id'),
@@ -241,15 +239,6 @@ async function overview(env: Env, url: URL): Promise<Response> {
          CAST(AVG(lcp_ms) AS INTEGER) AS lcp_ms
        FROM sessions WHERE day >= ? AND load_ms IS NOT NULL GROUP BY device ORDER BY n DESC`,
     ).bind(week),
-    // Returning visitors: only browsers whose visitor allowed anonymous stats.
-    env.DB.prepare(
-      `SELECT
-         (SELECT COUNT(*) FROM visitors WHERE last_day >= ?1) AS seen_week,
-         (SELECT COUNT(*) FROM visitors WHERE last_day >= ?1 AND days > 1) AS returning_week,
-         (SELECT COUNT(*) FROM visitors WHERE first_day >= ?1 AND days = 1) AS new_week,
-         (SELECT COUNT(*) FROM visitors) AS remembered,
-         (SELECT COALESCE(AVG(days), 0) FROM visitors WHERE last_day >= ?2) AS avg_days_month`,
-    ).bind(week, since),
     ...BUCKETS.map((bucket) =>
       env.DB.prepare(
         `SELECT ${bucket} AS name, SUM(count) AS n FROM visits WHERE day >= ? GROUP BY ${bucket} ORDER BY n DESC LIMIT 25`,
@@ -263,7 +252,7 @@ async function overview(env: Env, url: URL): Promise<Response> {
     totals: totals.results[0],
     visitors: rows.slice(0, PAGE),
     more: rows.length > PAGE,
-    listening: (listening.results as { profile_id: string; username: string | null; state: string; seen_at: number }[]).map(
+    listening: (listening.results as { profile_id: string; google: string | null; state: string; seen_at: number }[]).map(
       (row) => ({ ...row, state: stateOf(row.state) }),
     ),
     defaults: defaults.results,
@@ -285,24 +274,20 @@ async function overview(env: Env, url: URL): Promise<Response> {
     },
     insights: {
       speed: speed.results,
-      returning: returning.results[0],
     },
   });
 }
 
 async function visitor(env: Env, id: string): Promise<Response> {
   const one = (sql: string) => env.DB.prepare(sql).bind(id);
-  const [profile, login, keys, passkeys, uploads, remote, commands, google, visits, songs, modes, playlists, days] =
+  const [profile, keys, uploads, remote, commands, google, visits, songs, modes, playlists, days] =
     await env.DB.batch([
     one('SELECT id, data, version, created_at FROM profiles WHERE id = ?'),
-    one('SELECT username, created_at FROM logins WHERE profile_id = ?'),
     one('SELECT created_at FROM device_keys WHERE profile_id = ? ORDER BY created_at DESC'),
-    one('SELECT credential_id, transports, created_at FROM passkeys WHERE profile_id = ? ORDER BY created_at DESC'),
     one('SELECT mode_id, still FROM uploads WHERE profile_id = ? ORDER BY mode_id'),
     one('SELECT state, seen_at FROM remote_state WHERE profile_id = ?'),
     one('SELECT action, value, created_at FROM remote_commands WHERE profile_id = ? ORDER BY id'),
     one('SELECT email, created_at FROM google_accounts WHERE profile_id = ?'),
-    // Linked activity — present only while the visitor leaves "Link my activity" on.
     one(
       `SELECT started_at, last_at, open_ms, visible_ms, listened_ms, first_mode, browser, os, device, country, events
        FROM sessions WHERE profile_id = ? ORDER BY started_at DESC LIMIT 200`,
@@ -330,7 +315,6 @@ async function visitor(env: Env, id: string): Promise<Response> {
     created_at: row.created_at,
     version: row.version,
     data: parse(row.data),
-    login: login.results[0] ?? null,
     google: google.results[0] ?? null,
     activity: {
       visits: (visits.results as Record<string, unknown>[]).map((visit) => ({
@@ -344,9 +328,6 @@ async function visitor(env: Env, id: string): Promise<Response> {
     },
     // Key hashes say nothing useful; when each device was added does.
     devices: (keys.results as { created_at: number }[]).map((key) => key.created_at),
-    passkeys: (passkeys.results as { credential_id: string; transports: string | null; created_at: number }[]).map(
-      (passkey) => ({ ...passkey, transports: parse(passkey.transports ?? '[]') }),
-    ),
     uploads: uploads.results,
     remote: live ? { state: stateOf(live.state), seen_at: live.seen_at } : null,
     commands: commands.results,

@@ -8,8 +8,8 @@ const CAN = [
   'See what’s playing in those tabs',
 ];
 
-/** Only promises the server keeps: no password exists, and server/vibe.ts can't touch `linkActivity`. */
-const CANT = ['See your Google password', 'Turn activity linking back on'];
+/** Only promises the server keeps: no password exists, and an 'mcp' key is unknown at every /api endpoint. */
+const CANT = ['See your Google password', 'Delete your account or sign out your devices'];
 
 /*
  * The OAuth "authorize" step for the personal MCP server (/mcp): an app such

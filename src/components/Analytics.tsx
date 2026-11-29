@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { THEMES } from '@/themes';
-import { useStatsChoice } from '@/hooks/useStatsChoice';
 import { PLAYLISTS } from '@/music/playlists';
 import { usePlayer } from '@/state/player-context';
 import { useVibe } from '@/state/vibe-context';
-import { accountKey, counting, hints, noteFailedReport, noteMode, report, setLinking, setPlaying, setVisible, tabId, track } from '@/utils/analytics';
+import { useSync } from '@/state/sync-context';
+import { accountKey, counting, hints, noteMode, report, setPlaying, setVisible, tabId, track } from '@/utils/analytics';
 
 /** One ping a minute while playing: one billed request each (functions/api/listen.ts). */
 const EVERY_MS = 60_000;
@@ -40,8 +40,8 @@ function shippedPlaylistName(id: string): string {
 }
 
 /**
- * Anonymous counts for the owner's admin page (see src/utils/analytics.ts for
- * what is sent and when it isn't). This component only wires the app to it:
+ * Usage counts for the owner's admin page, from signed-in visitors only (see
+ * src/utils/analytics.ts). This component only wires the app to it:
  *  - once per tab, "a tab opened the site" (/api/visit);
  *  - while music plays, once a minute which mode, playlist and song, and once
  *    more when it stops (/api/listen) — the server turns these into minutes;
@@ -54,16 +54,11 @@ function shippedPlaylistName(id: string): string {
  */
 export function Analytics() {
   const { isPlaying, track: song, status, shuffle, repeat, isMuted } = usePlayer();
-  const { theme, playlist, hasEntered, preferences } = useVibe();
-  // A browser sending Global Privacy Control is counted only after its visitor
-  // says yes ("Help improve Vibe Mode?") — re-run the effects below when they do,
-  // so counting starts now rather than on the next load.
-  const choice = useStatsChoice();
+  const { theme, playlist, hasEntered } = useVibe();
+  // Signing in or out re-runs the effects below: counting starts or stops at once.
+  const signedIn = useSync().account !== null;
   const latest = useRef({ song, theme, playlist });
   latest.current = { song, theme, playlist };
-
-  // "Link my activity to my account" (Settings): whether reports carry the device key.
-  useEffect(() => setLinking(preferences.linkActivity), [preferences.linkActivity]);
 
   useEffect(() => {
     if (!counting()) return;
@@ -75,15 +70,15 @@ export function Analytics() {
     void fetch('/api/visit', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(hints()),
+      body: JSON.stringify({ ...hints(), key: accountKey() }),
     })
       .then((response) => {
         // Marked only once the server took it: a failed count (offline, a deploy
         // ahead of its migration) is tried again on the next load, not lost.
         if (response.ok) sessionStorage.setItem(VISITED_KEY, '1');
       })
-      .catch(noteFailedReport);
-  }, [choice]);
+      .catch(() => {});
+  }, [signedIn]);
 
   // The visit report: sent whenever the tab is hidden (switching tabs or apps,
   // locking the phone) and when it closes. Hidden comes first on a close in
@@ -106,7 +101,7 @@ export function Analytics() {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
     };
-  }, [choice]);
+  }, [signedIn]);
 
   useEffect(() => {
     setPlaying(isPlaying);
@@ -124,7 +119,7 @@ export function Analytics() {
           mode: mode.id,
           // The names the site ships, never the visitor's own wording: a
           // renamed or own mode / playlist is the visitor's text, which the
-          // anonymous counts must not carry (/privacy, CLAUDE.md).
+          // counts must not carry (/privacy, CLAUDE.md).
           modeName: shippedModeName(mode.id),
           playlist: list?.id ?? null,
           playlistName: list ? shippedPlaylistName(list.id) : null,
@@ -133,7 +128,7 @@ export function Analytics() {
           key: accountKey(),
           ...hints(),
         }),
-      }).catch(noteFailedReport);
+      }).catch(() => {});
     };
 
     send(true);
@@ -142,7 +137,7 @@ export function Analytics() {
       window.clearInterval(timer);
       send(false);
     };
-  }, [isPlaying, choice]);
+  }, [isPlaying, signedIn]);
 
   // Uses seen from here. The first mode counts too: it is where the visit landed.
   useEffect(() => {
@@ -177,7 +172,7 @@ export function Analytics() {
       window.removeEventListener('error', onError);
       window.removeEventListener('unhandledrejection', onRejection);
     };
-  }, [choice]);
+  }, [signedIn]);
 
   return null;
 }

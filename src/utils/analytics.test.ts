@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { report, setLinking, setPlaying, setVisible, snapshot, track } from './analytics';
+import { counting, report, setPlaying, setVisible, snapshot, track } from './analytics';
 import { SYNC_STORAGE_KEY } from '@/sync/sync';
 
 /*
@@ -8,12 +8,18 @@ import { SYNC_STORAGE_KEY } from '@/sync/sync';
  * timers and counts) is shared, so the tests read differences, not absolutes.
  */
 
+const KEY = 'K'.repeat(43);
+const ACCOUNT = { email: 'a@example.com', name: 'A', picture: null };
+const signIn = () =>
+  localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify({ key: KEY, account: ACCOUNT, data: null, uploads: {}, version: 1 }));
+
 const beacon = vi.fn<(url: string, body: Blob) => boolean>();
 
 beforeEach(() => {
   vi.stubEnv('PROD', true); // counting is off in development
   Object.defineProperty(navigator, 'sendBeacon', { value: beacon, configurable: true });
   beacon.mockReset();
+  signIn();
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -32,6 +38,7 @@ describe('analytics', () => {
     expect(end.listenedMs - start.listenedMs).toBe(30_000);
     expect(end.openMs - start.openMs).toBe(50_000);
     expect(end.tab).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(end.key).toBe(KEY);
   });
 
   it('counts uses, sends them once, and keeps them when the report could not go out', async () => {
@@ -61,21 +68,20 @@ describe('analytics', () => {
   });
 });
 
-describe('linking activity to an account', () => {
-  it('sends the device key only with a cloud copy, cloud save on, and linking on', () => {
-    const KEY = 'K'.repeat(43);
+describe('only signed-in visitors are counted', () => {
+  it('counts and sends nothing without a key, or with a key but no Google account', () => {
     localStorage.removeItem(SYNC_STORAGE_KEY);
-    expect(snapshot().key).toBeNull(); // no cloud copy: anonymous
+    expect(counting()).toBe(false);
+    track('panel', 'Settings');
+    report();
+    expect(beacon).not.toHaveBeenCalled();
 
-    localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify({ key: KEY, data: null, uploads: {}, version: 1, off: false }));
-    setLinking(true);
-    expect(snapshot().key).toBe(KEY);
-
-    setLinking(false); // "Link my activity" off
+    localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify({ key: KEY, account: null, data: null, uploads: {}, version: 1 }));
+    expect(counting()).toBe(false);
     expect(snapshot().key).toBeNull();
 
-    setLinking(true);
-    localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify({ key: null, data: null, uploads: {}, version: null, off: true }));
-    expect(snapshot().key).toBeNull(); // cloud save off
+    signIn();
+    expect(counting()).toBe(true);
+    expect(snapshot().events).toEqual([]); // the use made while signed out was never counted
   });
 });

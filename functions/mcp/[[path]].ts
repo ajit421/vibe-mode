@@ -1,6 +1,8 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { fail, type Handler } from '../../server/lib';
-import { accessFor, buildServer } from '../../server/mcp';
+import { fail, isOwner, type Handler } from '../../server/lib';
+import { accessFor, buildServer, type Access } from '../../server/mcp';
+
+const OWNER: Access = { kind: 'owner' };
 
 // The MCP endpoint, two ways in:
 //
@@ -12,9 +14,9 @@ import { accessFor, buildServer } from '../../server/mcp';
 //   The token it gets is a device key of their profile, sent as
 //   `Authorization: Bearer`; "Sign out other devices" revokes it.
 //
-//   https://vibe-mode.pages.dev/mcp/<secret> — the secret in the path is the
-//   credential: the owner's MCP_ADMIN_TOKEN (site-default tools), or a device
-//   key from before OAuth. Kept because some apps take only a plain URL.
+//   https://vibe-mode.pages.dev/mcp/<MCP_ADMIN_TOKEN> — the owner's link: the
+//   token in the path is the credential, for the site-default tools. Only the
+//   owner token works here; a visitor always signs in through /mcp.
 //
 // Stateless Streamable HTTP with JSON responses: a fresh server per POST, no
 // sessions to keep, so it fits a Pages Function. GET (server-sent events)
@@ -47,7 +49,7 @@ export const onRequest: Handler = async ({ env, request, params }) => {
     return withCors(fail(404, 'Use https://vibe-mode.pages.dev/mcp'));
   }
 
-  const access = secret ? await accessFor(env, secret) : null;
+  const access = !secret ? null : parts.length ? ((await isOwner(env, secret)) ? OWNER : null) : await accessFor(env, secret);
   if (!access) {
     if (parts.length === 0) {
       // Tells the app where to sign in (RFC 9728); it then runs OAuth.

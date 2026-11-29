@@ -1,10 +1,11 @@
-import { isSyncKey, newSyncKey, readRecord } from '@/sync/sync';
-import { readStorage, STORAGE_KEYS, writeStorage } from '@/utils/storage';
+import { newSyncKey, readRecord } from '@/sync/sync';
 
 /*
- * Anonymous usage counts for the owner's admin page — the client half of
- * functions/api/{visit,listen,session}.ts. The Settings panel tells visitors
- * what is sent; keep that note true when adding anything here.
+ * Usage counts for the owner's admin page — the client half of
+ * functions/api/{visit,listen,session}.ts. Signed-in visitors only: a browser
+ * that isn't signed in with Google sends nothing at all, and every function
+ * here does nothing for it. /privacy and the Account panel say so; keep them
+ * true when adding anything here.
  *
  *  - `track(name, detail)` counts a feature use ('panel', 'Customize'). It
  *    only bumps a number in memory: the counts go out in a batch with the
@@ -12,80 +13,21 @@ import { readStorage, STORAGE_KEYS, writeStorage } from '@/utils/storage';
  *  - The session report (`report()`) carries how long this tab has been
  *    open, on screen and playing music, and is sent with sendBeacon whenever
  *    the tab is hidden or closed (src/components/Analytics.tsx wires that).
+ *  - Every report carries the device key, so the server can check the
+ *    visitor is signed in and note the visit against their account. Never an
+ *    IP, never the visitor's own text.
  *
- * For a visitor without a cloud copy, nothing names a person: the only id is
- * random, lives in this tab's sessionStorage, and is never the device key.
- * A visitor WITH a cloud copy who leaves Settings → "Link my activity to my
- * account" on (the default) also sends their device key, so the server can
- * note the visit, listening and features against their profile for the
- * owner's admin page (migrations/0009_account_activity.sql). Settings and
- * /privacy say so. Counting is off in development (`npm run dev` proxies /api
- * to the live site) and in browsers that send Global Privacy Control — then
- * every function here does nothing.
+ * Off in development too: `npm run dev` proxies /api to the live site.
  */
 
-export const counting = (): boolean => notCountedBecause() === null;
-
-/**
- * Why this browser sends nothing, or null when it is counted — shown in
- * Settings, so a visitor (or the owner testing on a phone) can see it instead
- * of wondering why /admin shows nobody. Firefox sends Global Privacy Control
- * in private tabs, and in normal ones with "Tell websites not to share or sell
- * my data" on; Brave and DuckDuckGo send it by default.
- */
-export function notCountedBecause(): 'development' | 'privacy-signal' | null {
-  if (!import.meta.env.PROD) return 'development';
-  // The signal is a "no" by default, but the visitor can still say yes for
-  // this site: the "Help improve Vibe Mode?" card and the Settings switch ask
-  // them too, and only that explicit yes turns counting on here.
-  if (sendsPrivacySignal() && statsChoice() !== 'yes') return 'privacy-signal';
-  return null;
+/** This browser's device key while it is signed in with Google; otherwise null. */
+export function accountKey(): string | null {
+  const record = readRecord();
+  return record.key && record.account ? record.key : null;
 }
 
-/** Global Privacy Control: Firefox private tabs (or with the setting on), Brave and DuckDuckGo by default. */
-export const sendsPrivacySignal = (): boolean =>
-  Boolean((navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl);
-
-/* ── Returning visitors: only with the visitor's yes ─────────────────────── */
-
-export type StatsChoice = 'yes' | 'no' | null;
-const choiceListeners = new Set<() => void>();
-
-/** The visitor's answer to "Allow anonymous stats?" in this browser; null = not asked yet. */
-export function statsChoice(): StatsChoice {
-  const value = readStorage<string>(STORAGE_KEYS.statsChoice, '');
-  return value === 'yes' || value === 'no' ? value : null;
-}
-
-/** Records the answer. A 'no' also forgets the id, so this browser is a stranger again. */
-export function setStatsChoice(choice: 'yes' | 'no'): void {
-  writeStorage(STORAGE_KEYS.statsChoice, choice);
-  if (choice === 'no') {
-    try {
-      localStorage.removeItem(STORAGE_KEYS.visitor);
-    } catch {
-      /* storage blocked: there was no id to forget */
-    }
-  }
-  for (const listener of choiceListeners) listener();
-}
-
-/** For the consent card and the Settings switch, so answering in one updates the other. */
-export function onStatsChoice(listener: () => void): () => void {
-  choiceListeners.add(listener);
-  return () => choiceListeners.delete(listener);
-}
-
-/** The random id that tells a returning browser from a new one — made only after a yes. */
-function visitorId(): string | null {
-  if (statsChoice() !== 'yes') return null;
-  let id = readStorage<string>(STORAGE_KEYS.visitor, '');
-  if (!isSyncKey(id)) {
-    id = newSyncKey();
-    writeStorage(STORAGE_KEYS.visitor, id);
-  }
-  return id;
-}
+/** True when this browser's use is counted: a production build, signed in. */
+export const counting = (): boolean => import.meta.env.PROD && accountKey() !== null;
 
 /* ── Page speed ─────────────────────────────────────────────────────────── */
 
@@ -109,13 +51,6 @@ function loadMs(): number | null {
   return nav && nav.loadEventEnd > 0 ? Math.round(nav.loadEventEnd) : null;
 }
 
-/** Set when a report never reached the site while online — almost always an ad or tracker blocker. */
-let blocked = false;
-export const noteFailedReport = (): void => {
-  if (navigator.onLine) blocked = true;
-};
-export const reportsBlocked = (): boolean => blocked;
-
 /**
  * What only the page knows (server/ua.ts reads the rest from the request):
  * Brave calls itself Chrome, and an iPad asking for desktop sites calls itself a Mac.
@@ -124,23 +59,6 @@ export const hints = () => ({ brave: 'brave' in navigator, touch: navigator.maxT
 
 const TAB_KEY = 'vibe-mode.tab';
 let tab: string | null = null;
-
-/** Mirrors the "Link my activity" preference (set by src/components/Analytics.tsx). */
-let linking = true;
-export function setLinking(on: boolean): void {
-  linking = on;
-}
-
-/**
- * This browser's device key, when its activity may be linked to its account:
- * it has a cloud copy, cloud save isn't off, and the visitor hasn't switched
- * linking off. Otherwise null, and reports stay anonymous.
- */
-export function accountKey(): string | null {
-  if (!linking) return null;
-  const record = readRecord();
-  return record.off ? null : record.key;
-}
 
 /** A random id for this tab only, so its reports update one row instead of adding many. */
 export function tabId(): string {
@@ -218,7 +136,6 @@ export function snapshot(now = Date.now()) {
     events,
     loadMs: loadMs(),
     lcpMs,
-    visitor: visitorId(),
     key: accountKey(),
     ...hints(),
   };

@@ -1,26 +1,16 @@
-import { addKey, caller, fail, json, signedIn, type Handler } from '../../server/lib';
+import { json, retireCallerKey, signedIn, type Handler } from '../../server/lib';
 
-// Device keys for the caller's profile.
-//   POST          mints a new key — the one a sync link carries to another
-//                 device. Signed in with Google only (`signedIn`).
+// Device keys for the caller's profile. A key is only ever minted by signing
+// in with Google (functions/api/google.ts) or by an AI assistant's OAuth
+// sign-in (functions/api/oauth/token.ts) — there is no pairing link.
 //   DELETE        signs out every *other* device: all keys but the caller's
-//                 go — browsers, sync links and AI assistants alike. The way
-//                 to revoke a link that went somewhere it shouldn't.
-//   DELETE ?self  signs out just this browser: its own key goes. Allowed for
-//                 any key — leaving is never gated.
-
-export const onRequestPost: Handler = async ({ env, request }) => {
-  const who = await signedIn(env, request);
-  if (who instanceof Response) return who;
-  const key = await addKey(env, who.profileId);
-  if (!key) return fail(429, 'Too many devices. Sign out the other devices first.');
-  return json({ key }, 201);
-};
+//                 go — browsers and AI assistants alike.
+//   DELETE ?self  signs out just this browser: its own key goes (and the
+//                 profile, if nothing can reach it any more). Never gated.
 
 export const onRequestDelete: Handler = async ({ env, request }) => {
   if (new URL(request.url).searchParams.has('self')) {
-    const who = await caller(env, request);
-    if (who) await env.DB.prepare('DELETE FROM device_keys WHERE key_hash = ?').bind(who.keyHash).run();
+    await retireCallerKey(env, request);
     return new Response(null, { status: 204 });
   }
   const who = await signedIn(env, request);

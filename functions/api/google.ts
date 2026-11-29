@@ -25,9 +25,7 @@ import { googleProfile } from '../../server/oauth';
 //           `created`): this browser signs in; its old key, if any, retires.
 //           The browser then asks whether to load the account's modes or keep
 //           its own (src/state/SyncProvider.tsx).
-//         - a new account, and the caller has a cloud copy from before Google
-//           → that copy is linked (`linked`): nothing is lost.
-//         - a new account otherwise → a profile is created from `data` (this
+//         - a new account → a profile is created from `data` (this
 //           browser's modes) with a key (`key`, `created`).
 //         - the caller is already this account → `same`.
 // The token is the proof: a browser can't make one for an account it doesn't
@@ -79,18 +77,7 @@ export const onRequestPost: Handler = async ({ env, request }) => {
     return json({ key, account });
   }
 
-  // A Google account new to the site. A cloud copy from before Google became
-  // the way in is linked as it is, keeping its modes and its key.
-  if (who && !(await accountOf(env, who.profileId))) {
-    await env.DB.prepare(
-      'INSERT INTO google_accounts (sub, profile_id, email, name, picture, created_at) VALUES (?, ?, ?, ?, ?, ?)',
-    )
-      .bind(google.sub, who.profileId, google.email, google.name, google.picture, Date.now())
-      .run();
-    return json({ linked: true, account }, 201);
-  }
-
-  // Otherwise a new profile, starting from this browser's modes.
+  // A Google account new to the site: a new profile, starting from this browser's modes.
   const data = isRecord(body.data) ? JSON.stringify(body.data) : '{}';
   if (new TextEncoder().encode(data).length > DATA_LIMIT) return fail(413, 'Too much to save.');
   let made;

@@ -4,19 +4,16 @@ import { classify, countryOf } from '../../server/ua';
 // One tab's visit, reported by src/components/Analytics.tsx with
 // navigator.sendBeacon whenever the tab is hidden or closed: how long it has
 // been open, on screen and playing music, plus the features used since the
-// last report (migrations/0007_sessions.sql). Anonymous — keyed by the random
-// per-tab id — unless the report carries the visitor's device key: a visitor
-// with a cloud copy who leaves "Link my activity" on. Then the visit is noted
-// against their profile, with the features used in it, for the admin page's
-// per-account history (migrations/0009_account_activity.sql). Never an IP.
-// Also (migrations/0012_insights.sql): how fast the page loaded, and — only
-// when the visitor allowed anonymous stats — a random browser id, kept apart
-// from the session with nothing but the days it was seen (returning visitors).
+// last report (migrations/0007_sessions.sql), and how fast the page loaded
+// (0012_insights.sql). Signed-in visitors only: the report carries the
+// browser's device key, and one without a known signed-in key is dropped
+// before anything is written. The visit is noted against the profile, with
+// the features used in it, for the admin page's per-account history
+// (0009_account_activity.sql). Never an IP.
 //
 // Times are totals for the visit so far and only ever grow, so a repeated
 // report changes nothing and a lost one is made good by the next. Feature
 // counts are deltas: a lost report loses those few clicks, nothing more.
-// Anyone can post here; the numbers are a guide, not a ledger.
 
 const DAY_MS = 86_400_000;
 /** No visit is counted as longer than this: a tab left open for a month is still one week. */
@@ -26,7 +23,7 @@ const EVENT_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 /** Sessions are kept this long; daily totals (listen_daily, events_daily) are kept for good. */
 const KEEP_DAYS = 90;
 const SWEEP_ODDS = 0.05;
-/** Distinct features kept per linked visit. */
+/** Distinct features kept per visit. */
 const MAX_VISIT_EVENTS = 100;
 
 interface Use {
@@ -52,6 +49,8 @@ export const onRequestPost: Handler = async ({ env, request }) => {
 
   const client = classify(request.headers.get('User-Agent'), { brave: body.brave === true, touch: body.touch === true });
   if (client.device === 'bot') return new Response(null, { status: 204 });
+  const who = typeof body.key === 'string' ? await memberForKey(env, body.key) : null;
+  if (!who) return new Response(null, { status: 204 }); // not signed in: nothing is kept
 
   const now = Date.now();
   const open = ms(body.openMs);
@@ -66,8 +65,6 @@ export const onRequestPost: Handler = async ({ env, request }) => {
     typeof value === 'number' && Number.isFinite(value) && value > 0 && value < 120_000 ? Math.round(value) : null;
   const loadMs = speed(body.loadMs);
   const lcpMs = speed(body.lcpMs);
-  // Only present after the visitor said yes to anonymous stats; same shape as a tab id.
-  const visitorId = isKey(body.visitor as string) ? (body.visitor as string) : null;
 
   const uses: Use[] = [];
   for (const event of (Array.isArray(body.events) ? body.events.slice(0, MAX_EVENTS) : []) as Record<string, unknown>[]) {
@@ -76,24 +73,19 @@ export const onRequestPost: Handler = async ({ env, request }) => {
     uses.push({ name: event.name, detail: typeof event.detail === 'string' ? event.detail.trim().slice(0, 60) : '', n });
   }
 
-  // A linked visit keeps its own list of features used: this report's added to
-  // what earlier reports from the same tab said. An unlinked one keeps none —
-  // switching "Link my activity" off mid-visit unlinks the visit, too.
-  const who = typeof body.key === 'string' ? await memberForKey(env, body.key) : null;
-  let visitUses: string | null = null;
-  if (who) {
-    const before = await env.DB.prepare('SELECT events FROM sessions WHERE tab = ? AND profile_id = ?')
-      .bind(body.tab, who.profileId)
-      .first<string | null>('events');
-    const merged = new Map<string, Use>();
-    for (const use of [...parseUses(before), ...uses]) {
-      const key = `${use.name}\u0000${use.detail}`;
-      const known = merged.get(key);
-      if (known) known.n += use.n;
-      else if (merged.size < MAX_VISIT_EVENTS) merged.set(key, { ...use });
-    }
-    visitUses = JSON.stringify([...merged.values()]);
+  // The visit keeps its own list of features used: this report's added to
+  // what earlier reports from the same tab said.
+  const before = await env.DB.prepare('SELECT events FROM sessions WHERE tab = ? AND profile_id = ?')
+    .bind(body.tab, who.profileId)
+    .first<string | null>('events');
+  const merged = new Map<string, Use>();
+  for (const use of [...parseUses(before), ...uses]) {
+    const key = `${use.name}\u0000${use.detail}`;
+    const known = merged.get(key);
+    if (known) known.n += use.n;
+    else if (merged.size < MAX_VISIT_EVENTS) merged.set(key, { ...use });
   }
+  const visitUses = JSON.stringify([...merged.values()]);
 
   const writes = [
     env.DB.prepare(
@@ -121,7 +113,7 @@ export const onRequestPost: Handler = async ({ env, request }) => {
       client.os,
       client.device,
       countryOf(request),
-      who?.profileId ?? null,
+      who.profileId,
       visitUses,
       loadMs,
       lcpMs,
@@ -129,15 +121,6 @@ export const onRequestPost: Handler = async ({ env, request }) => {
   ];
 
   const today = dayOf(now);
-  if (visitorId) {
-    // A day counts once however many reports arrive in it; a later day adds one.
-    writes.push(
-      env.DB.prepare(
-        `INSERT INTO visitors (id, first_day, last_day, days) VALUES (?1, ?2, ?2, 1)
-         ON CONFLICT (id) DO UPDATE SET days = days + (last_day <> ?2), last_day = MAX(last_day, ?2)`,
-      ).bind(visitorId, today),
-    );
-  }
   for (const use of uses) {
     writes.push(
       env.DB.prepare(
@@ -149,14 +132,12 @@ export const onRequestPost: Handler = async ({ env, request }) => {
 
   if (Math.random() < SWEEP_ODDS) {
     writes.push(env.DB.prepare('DELETE FROM sessions WHERE day < ?').bind(dayOf(now - KEEP_DAYS * DAY_MS)));
-    // A browser not seen for over a year is forgotten.
-    writes.push(env.DB.prepare('DELETE FROM visitors WHERE last_day < ?').bind(dayOf(now - 400 * DAY_MS)));
   }
   await env.DB.batch(writes);
   return new Response(null, { status: 204 });
 };
 
-/** A linked visit's stored feature list; anything unreadable counts as none. */
+/** A visit's stored feature list; anything unreadable counts as none. */
 function parseUses(text: string | null): Use[] {
   try {
     const list = JSON.parse(text ?? '[]');

@@ -1,15 +1,15 @@
 import { fail, isKey, overLimit, memberForKey, readText, SAFE_ID, type Handler } from '../../server/lib';
 import { classify, countryOf } from '../../server/ua';
 
-// Anonymous "now playing", and the listening time behind the admin page's
-// minutes per mode, playlist and song (migrations/0005_listeners.sql,
-// 0007_sessions.sql; sent by src/components/Analytics.tsx). Open to anyone,
-// like /api/config — it holds nothing about a person.
+// "Now playing", and the listening time behind the admin page's minutes per
+// mode, playlist and song, site-wide and per account (migrations/0005_listeners.sql,
+// 0007_sessions.sql, 0009_account_activity.sql; sent by
+// src/components/Analytics.tsx). Signed-in visitors only: a ping without a
+// known signed-in device key is dropped before anything is written.
 //
-// Cost: one billed request and two D1 writes per playing tab per minute, so
-// ~35 tabs playing all day use the free 100k writes/day (Workers Paid, $5/month,
-// lifts that to 50M). Only the shape is checked: a script could invent
-// listeners or minutes — the numbers are a guide, not a ledger.
+// Cost: one billed request and up to three D1 writes per playing signed-in
+// tab per minute, so ~30 tabs playing all day use the free 100k writes/day
+// (Workers Paid, $5/month, lifts that to 50M).
 
 /** How long a row is kept. The admin page counts rows seen in the last 150 s. */
 const KEEP_MS = 10 * 60_000;
@@ -38,11 +38,8 @@ export const onRequestPost: Handler = async ({ env, request }) => {
   const client = classify(request.headers.get('User-Agent'), { brave: body.brave === true, touch: body.touch === true });
   if (client.device === 'bot') return new Response(null, { status: 204 });
 
-  // A linked account (migrations/0009_account_activity.sql): the tab sends
-  // its device key when the visitor has a cloud copy and leaves "Link my
-  // activity" on. No key, an unknown one, or a cloud copy from before Google
-  // sign-in (not signed in, so /privacy promises anonymous): anonymous.
   const who = typeof body.key === 'string' ? await memberForKey(env, body.key) : null;
+  if (!who) return new Response(null, { status: 204 }); // not signed in: nothing is kept
 
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
@@ -91,7 +88,7 @@ export const onRequestPost: Handler = async ({ env, request }) => {
       client.os,
       client.device,
       countryOf(request),
-      who?.profileId ?? null,
+      who.profileId,
     ),
   ];
   if (Math.random() < SWEEP_ODDS) {

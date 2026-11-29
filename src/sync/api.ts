@@ -70,8 +70,6 @@ export const saveUpload = (key: string, modeId: string, still: string) =>
 export const deleteUpload = (key: string, modeId: string) =>
   call<{ version?: number } | null>('DELETE', `/api/uploads/${encodeURIComponent(modeId)}`, key);
 
-export const mintKey = (key: string) => call<{ key: string }>('POST', '/api/keys', key);
-
 export const signOutOthers = (key: string) => call<{ removed: number }>('DELETE', '/api/keys', key);
 
 /** This browser's key only: signing out here. */
@@ -102,8 +100,6 @@ export interface GoogleSignIn {
   created?: true;
   /** The version of the profile made just now. */
   version?: number;
-  /** This browser's cloud copy from before Google was linked to the account. */
-  linked?: true;
   /** This browser was already signed in with this account. */
   same?: true;
   account: Account;

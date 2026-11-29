@@ -11,52 +11,6 @@ import { usePlayer } from '@/state/player-context';
 import { useToast } from '@/state/toast-context';
 import { useInstallPrompt } from '@/hooks/useInstallPrompt';
 import { cn } from '@/utils/cn';
-import { notCountedBecause, reportsBlocked, sendsPrivacySignal, setStatsChoice } from '@/utils/analytics';
-import { useStatsChoice } from '@/hooks/useStatsChoice';
-
-/** The same choice as the "Allow anonymous stats?" card, changeable here any time. */
-function StatsSwitch() {
-  const choice = useStatsChoice();
-  // Nothing is ever sent while developing: no point offering a switch that does nothing.
-  if (notCountedBecause() === 'development') return null;
-  return (
-    <Switch
-      label={sendsPrivacySignal() ? 'Allow anonymous stats for this site' : 'Remember this browser (anonymous)'}
-      description={
-        sendsPrivacySignal()
-          ? 'Your browser asks sites not to collect data, so nothing is counted unless this is on. On: the usage counts above, plus a random id to see if you come back. No name, no IP.'
-          : 'A random id, with no name and no IP, so the owner can see how many people come back. Off, it is forgotten here.'
-      }
-      checked={choice === 'yes'}
-      onChange={(value) => setStatsChoice(value ? 'yes' : 'no')}
-    />
-  );
-}
-
-/**
- * Whether *this* browser is counted, and if not, why — so "/admin shows
- * nobody, but I'm listening" has an answer on the device itself.
- */
-function CountingStatus() {
-  useStatsChoice(); // re-render when the answer changes: it decides whether a signalling browser is counted
-  const reason = notCountedBecause();
-  const [text, tone] =
-    reason === 'privacy-signal'
-      ? [
-          'This browser isn’t counted: it asks sites not to share or sell data (Global Privacy Control). Switch on “Allow anonymous stats” below to be counted here anyway.',
-          'muted',
-        ]
-      : reason === 'development'
-        ? ['Not counted while developing.', 'muted']
-        : reportsBlocked()
-          ? ['This browser is counted, but its reports aren’t getting through — usually an ad or tracker blocker.', 'warn']
-          : ['This browser is counted.', 'muted'];
-  return (
-    <p role="status" className={cn('text-xs', tone === 'warn' ? 'text-primary' : 'text-muted')}>
-      {text}
-    </p>
-  );
-}
 
 interface SettingsPanelProps {
   open: boolean;
@@ -110,7 +64,7 @@ export function SettingsPanel({ open, onClose, onOpenCustomize }: SettingsPanelP
 
           <Switch
             label="Ambient effects"
-            description="Rain, tunnel lights, dust, film grain."
+            description="Film grain, dust, haze and light over the picture."
             checked={preferences.ambient}
             onChange={(value) => setPreference('ambient', value)}
           />
@@ -241,25 +195,16 @@ export function SettingsPanel({ open, onClose, onOpenCustomize }: SettingsPanelP
 
         {/* What src/utils/analytics.ts sends — said where a visitor looks for settings. */}
         <section className="flex flex-col gap-1.5 border-t border-line/60 pt-5">
-          <h3 className="vm-label text-primary">Usage counts</h3>
+          <h3 className="vm-label text-primary">Your data</h3>
           <p className="text-xs text-muted">
-            So the site’s owner can see how it’s used, each tab is counted — by browser, system, device
-            type and country — with how long it stays open, on screen and playing music, which mode,
-            playlist and song play, which features are used (panels, shortcuts, skips…), how fast the
-            page loaded, and what went wrong (the kind of error, never its text). No IP is kept.
-            Browsers with Global Privacy Control turned on send nothing unless you allow it below.{' '}
+            Not signed in: nothing leaves this browser — no counts, no reports. Signed in with Google:
+            your modes are saved to your account, and how you use the site (visits, time listening, which
+            mode, playlist and song, features used, page speed, the kind of any error) is kept with your
+            account for the site’s owner. Never your IP.{' '}
             <a className="underline hover:text-ink" href="/privacy" target="_blank" rel="noopener">
               Privacy
             </a>
           </p>
-          <CountingStatus />
-          <StatsSwitch />
-          <Switch
-            label="Link my activity to my account"
-            description="Only when you’re signed in: your visits, listening and features used are saved with your account, and the site’s owner can see them. Off, you’re counted anonymously, like someone not signed in."
-            checked={preferences.linkActivity}
-            onChange={(value) => setPreference('linkActivity', value)}
-          />
         </section>
 
         <section className="border-t border-line/60 pt-5">
@@ -278,8 +223,8 @@ export function SettingsPanel({ open, onClose, onOpenCustomize }: SettingsPanelP
           />
           <p className="mt-2 text-xs text-muted">
             Clears the saved mode, playlist choices, volume and every customisation from this
-            browser. Your cloud copy stays as it is for your other devices — sign in or use a sync
-            link to bring it back here. Download a backup in Customize first if you might want it.
+            browser and signs it out. Your cloud copy stays as it is for your other devices — sign in
+            with Google again to bring it back here. Download a backup in Customize first if you might want it.
           </p>
         </section>
       </div>

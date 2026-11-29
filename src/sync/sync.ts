@@ -5,11 +5,11 @@ import { readStorage, writeStorage } from '@/utils/storage';
 /* ══════════════════════════════════════════════════════════════════════════
  *  CLOUD SYNC — the pure parts
  *
- *  A visitor's changes are saved to D1 (functions/api/profile.ts) under a
- *  random key this browser holds. No sign-up: the key is made the first time
- *  there is something worth saving. Passing the key to another device (a sync
- *  link, phase 3) or signing in with a passkey (phase 4, which mints a new
- *  key) brings the same modes there.
+ *  A signed-in visitor's changes are saved to D1 (functions/api/profile.ts)
+ *  under a random device key this browser holds. The key comes only from
+ *  signing in with Google (functions/api/google.ts); every other browser or
+ *  device signs in with Google too and gets its own. Not signed in = no key,
+ *  and nothing leaves the browser.
  * ══════════════════════════════════════════════════════════════════════════ */
 
 const KEY = /^[A-Za-z0-9_-]{43}$/;
@@ -23,21 +23,6 @@ export function newSyncKey(): string {
   for (const byte of crypto.getRandomValues(new Uint8Array(32))) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-
-/** A sync link (`…/#sync=KEY`) or a bare key, as pasted; null when it is neither. */
-export function parseSyncLink(input: string): string | null {
-  const trimmed = input.trim();
-  const fromLink = /[#&]sync=([A-Za-z0-9_-]{43})(?:&|$)/.exec(trimmed)?.[1];
-  const key = fromLink ?? trimmed;
-  return isSyncKey(key) ? key : null;
-}
-
-/**
- * The link that carries a key to another device. The key rides in the `#`
- * fragment, which browsers never send to any server or in a Referer.
- */
-export const syncLink = (key: string): string =>
-  `${window.location.origin}${window.location.pathname}#sync=${key}`;
 
 /**
  * FNV-1a — enough to tell "changed since the last save" apart, not a
@@ -115,14 +100,12 @@ export interface SyncRecord {
   uploads: Record<string, string>;
   /** The cloud copy's version when this browser last saved or loaded it. */
   version: number | null;
-  /** The visitor deleted their cloud copy: stop saving until they turn it back on. */
-  off: boolean;
 }
 
 /** Not in `STORAGE_KEYS`: "Start over" must not forget the key, or the cloud copy is orphaned. */
 export const SYNC_STORAGE_KEY = 'vibe-mode.sync';
 
-export const EMPTY_RECORD: SyncRecord = { key: null, account: null, data: null, uploads: {}, version: null, off: false };
+export const EMPTY_RECORD: SyncRecord = { key: null, account: null, data: null, uploads: {}, version: null };
 
 export function readRecord(): SyncRecord {
   const raw = readStorage<Partial<SyncRecord>>(SYNC_STORAGE_KEY, {});
@@ -135,7 +118,6 @@ export function readRecord(): SyncRecord {
         ? Object.fromEntries(Object.entries(raw.uploads).filter(([, v]) => typeof v === 'string'))
         : {},
     version: typeof raw.version === 'number' ? raw.version : null,
-    off: raw.off === true,
   };
 }
 
