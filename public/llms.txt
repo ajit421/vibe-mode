@@ -44,4 +44,5 @@ Edits reach the person's open tab when they come back to it or reload.
 
 ## More
 
+- [Docs — every feature](https://vibe-mode.pages.dev/docs)
 - [Privacy](https://vibe-mode.pages.dev/privacy)

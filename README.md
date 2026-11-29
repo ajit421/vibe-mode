@@ -6,7 +6,10 @@ Eight little worlds, sixteen playlists — and any number of your own. Pick the
 place you're in and the whole site becomes it: colours, typography, picture,
 ambient motion, small jokes, and the music that belongs there.
 
-Live at **https://vibe-mode.pages.dev**.
+Live at **https://vibe-mode.pages.dev**. The user guide — every feature, for
+visitors and AI tools — is on the site at **[/docs](https://vibe-mode.pages.dev/docs)**
+(`public/docs.html`; keep it true when a feature changes). This README is for
+developers.
 
 | Mode | id | What it is |
 | --- | --- | --- |

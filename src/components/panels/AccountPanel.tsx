@@ -201,7 +201,10 @@ function SignedIn() {
       <Group title="Your AI assistant" icon={<Bot />}>
         <p className="text-xs text-muted">
           Your personal MCP server. Add it as a custom connector in Claude or ChatGPT — it asks you to sign
-          in with Google once, then can change your modes, playlists and the player.
+          in with Google once, then can change your modes, playlists and the player.{' '}
+          <a className="underline hover:text-ink" href="/docs#ai" target="_blank" rel="noopener">
+            How it works
+          </a>
         </p>
         <CopyField value={mcp} label="Your MCP server address" copied={copied === 'mcp'} onCopy={() => copy(mcp, 'mcp')} />
         <ol className="list-decimal space-y-0.5 pl-5 text-xs text-muted">

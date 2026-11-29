@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>Vibe Mode docs</title>
+    <meta
+      name="description"
+      content="Everything Vibe Mode does: modes, the player, Customize, Settings, shortcuts, links, Google sign-in, AI assistants and your data."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!--
+      The site's user guide, served as /docs. Static on purpose, like
+      /privacy: no script, no Function call, a free static hit. Keep it true
+      when a feature changes — and keep it in step with /llms.txt and /privacy.
+    -->
+    <style>
+      :root {
+        --bg: #0c0a09;
+        --panel: #1c1917;
+        --ink: #e7e5e4;
+        --muted: #a8a29e;
+        --line: #292524;
+        --link: #7dd3fc;
+        --accent: #f5a524;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #fafaf9;
+          --panel: #f5f5f4;
+          --ink: #1c1917;
+          --muted: #57534e;
+          --line: #e7e5e4;
+          --link: #0369a1;
+          --accent: #b45309;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 16px/1.65 ui-sans-serif, system-ui, sans-serif;
+      }
+      main {
+        max-width: 48rem;
+        margin: 0 auto;
+        padding: 3rem 1rem 4rem;
+      }
+      h1 {
+        font-size: 2rem;
+        margin: 0 0 0.25rem;
+      }
+      h2 {
+        font-size: 1.3rem;
+        margin: 2.5rem 0 0.5rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--line);
+        scroll-margin-top: 1rem;
+      }
+      h3 {
+        font-size: 1.05rem;
+        margin: 1.5rem 0 0.25rem;
+        scroll-margin-top: 1rem;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      a {
+        color: var(--link);
+      }
+      ul,
+      ol {
+        padding-left: 1.25rem;
+      }
+      li {
+        margin: 0.15rem 0;
+      }
+      code,
+      kbd {
+        font: 0.88em ui-monospace, 'Cascadia Mono', Consolas, monospace;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 0.3rem;
+        padding: 0.05rem 0.35rem;
+        overflow-wrap: anywhere;
+      }
+      .table {
+        overflow-x: auto;
+        margin: 0.75rem 0;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 0.94rem;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 0.45rem 0.6rem;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .toc {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+        padding: 1rem 1.25rem;
+        margin: 1.5rem 0;
+      }
+      .toc ol {
+        columns: 2 14rem;
+        margin: 0.25rem 0 0;
+        padding-left: 2rem; /* room for two-digit numbers */
+      }
+      .note {
+        border-left: 3px solid var(--accent);
+        background: var(--panel);
+        padding: 0.6rem 0.9rem;
+        border-radius: 0 0.5rem 0.5rem 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Vibe Mode docs</h1>
+      <p class="muted">Every feature, in one page. Updated 29 November 2026.</p>
+      <p>
+        Pick where you are — a metro, a train, an office, a cab, a hostel-ish house — and the whole site becomes that
+        place: its colours, picture, quotes and a YouTube playlist that goes with it. It is music only: no video is
+        ever shown. <a href="/">Open Vibe Mode →</a>
+      </p>
+
+      <nav class="toc" aria-label="Contents">
+        <strong>Contents</strong>
+        <ol>
+          <li><a href="#start">Getting started</a></li>
+          <li><a href="#modes">The modes</a></li>
+          <li><a href="#player">The player</a></li>
+          <li><a href="#switching">Switching modes</a></li>
+          <li><a href="#customize">Customize</a></li>
+          <li><a href="#settings">Settings</a></li>
+          <li><a href="#shortcuts">Keyboard shortcuts</a></li>
+          <li><a href="#links">Links to a mode</a></li>
+          <li><a href="#account">Signing in</a></li>
+          <li><a href="#devices">Your devices</a></li>
+          <li><a href="#ai">AI assistants</a></li>
+          <li><a href="#data">Your data</a></li>
+          <li><a href="#app">Install as an app</a></li>
+          <li><a href="#owner">For the site owner</a></li>
+          <li><a href="#help">When something goes wrong</a></li>
+        </ol>
+      </nav>
+
+      <h2 id="start">Getting started</h2>
+      <ol>
+        <li>Open <a href="/">vibe-mode.pages.dev</a> and pick a mode on the landing screen.</li>
+        <li>Press <strong>play</strong> in the player at the bottom (or <kbd>Space</kbd>). Browsers don't let a site
+          start sound on its own, so the first press is always yours. After that, switching modes keeps the music going.</li>
+        <li>Change anything you like from the <strong>palette icon</strong> (Customize) or the <strong>gear</strong>
+          (Settings) in the top bar.</li>
+      </ol>
+      <p>
+        You don't need an account. Without one, everything below works in the browser you are using, and nothing
+        about you is sent anywhere. <a href="#account">Signing in with Google</a> adds your other devices and AI assistants.
+      </p>
+
+      <h2 id="modes">The modes</h2>
+      <p>Eight built-in modes, each with two playlists. You can add as many of your own as you like (up to 50).</p>
+      <div class="table">
+        <table>
+          <thead>
+            <tr><th>Key</th><th>Mode</th><th>Link id</th><th>Playlists</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>🏠 Judaad House</td><td><code>judaad-house</code></td><td>Judaad House Nights · Chai + Engineering</td></tr>
+            <tr><td>2</td><td>🚇 Metro Mode</td><td><code>metro</code></td><td>Metro Vibes · Rush Hour Escape</td></tr>
+            <tr><td>3</td><td>🚂 Indian Train</td><td><code>indian-train</code></td><td>Window Seat · Upper Berth, Lights Off</td></tr>
+            <tr><td>4</td><td>🚕 Cab Wala</td><td><code>cab-wala</code></td><td>Backseat at 1AM · Rain on the Window</td></tr>
+            <tr><td>5</td><td>💼 Office Mode</td><td><code>office</code></td><td>Deep Work · Post-Lunch Recovery</td></tr>
+            <tr><td>6</td><td>📻 Radio Wala</td><td><code>radio-wala</code></td><td>Purane Gaane · Late Night Farmaish</td></tr>
+            <tr><td>7</td><td>🚙 Gadi Wala</td><td><code>gadi-wala</code></td><td>Sabke Favourite · Highway Pe Full Volume</td></tr>
+            <tr><td>8</td><td>🎓 College Wala</td><td><code>college</code></td><td>Backbench Playlist · Canteen Wali Table</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        Each mode has its own picture (or looping video), colours, fonts, a status line under its name, rotating
+        quotes and soft atmosphere effects. The number keys follow <em>your</em> order — if you reorder or hide
+        modes in Customize, the keys move with them.
+      </p>
+
+      <h2 id="player">The player</h2>
+      <p>The bar at the bottom of the screen. It plays the mode's playlist from YouTube.</p>
+      <ul>
+        <li><strong>Play / pause</strong>, <strong>previous</strong>, <strong>next</strong>, and a <strong>seek</strong> bar.</li>
+        <li><strong>Volume</strong> slider and <strong>mute</strong>.</li>
+        <li><strong>Shuffle</strong> and <strong>repeat playlist</strong>.</li>
+        <li><strong>Expand</strong> the player for the cover art, the playlist's <strong>track list</strong> (click
+          any track to play it), the playlist chips for this mode, <strong>Open this track on YouTube</strong> and
+          <strong>Copy a link to this vibe</strong>.</li>
+        <li><strong>Minimise</strong> it when you only want the scene.</li>
+      </ul>
+      <p>
+        <strong>Switch playlist</strong> with the chips in the expanded player or in Settings. A greyed chip with a
+        warning sign is a playlist that has no link yet — add one in Customize.
+      </p>
+      <p>
+        If a track can't be played (removed, private or not allowed to embed), it is skipped on its own — up to
+        three in a row — and <em>Next</em> always works. A <strong>sleep timer</strong> lives in
+        <a href="#settings">Settings</a>.
+      </p>
+
+      <h2 id="switching">Switching modes</h2>
+      <ul>
+        <li>Press a number key <kbd>1</kbd>–<kbd>9</kbd>.</li>
+        <li>Press <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd>, or the <strong>Change vibe</strong> button in the top
+          bar, for the mode picker.</li>
+        <li>Click the mode's name (top left) to go back to the landing screen.</li>
+        <li>Open a <a href="#links">link</a> to a mode.</li>
+      </ul>
+      <p>
+        A short wipe plays between modes (off when animations are off). Each mode remembers which of its playlists you
+        picked last.
+      </p>
+
+      <h2 id="customize">Customize</h2>
+      <p>
+        The <strong>palette icon</strong> in the top bar, or <kbd>C</kbd>. Pick a mode on the left, change it on the
+        right. Changes apply at once and are kept in this browser (and in your account if you are
+        <a href="#account">signed in</a>). The original modes are never lost: <strong>Reset</strong> on any mode puts it
+        back as it shipped.
+      </p>
+
+      <h3>Modes</h3>
+      <ul>
+        <li><strong>New mode</strong> — a blank mode to fill with your own name, picture and music.</li>
+        <li><strong>Copy</strong> — a copy of the selected mode, with its picture and your playlists.</li>
+        <li><strong>Delete</strong> — your own modes go for good; built-in ones go to a <strong>Deleted</strong> list
+          you can restore from.</li>
+        <li><strong>Hide from picker</strong> / <strong>Show in picker</strong>, and <strong>Move up</strong> /
+          <strong>Move down</strong> to reorder. At least one mode always stays visible.</li>
+      </ul>
+
+      <h3>Words</h3>
+      <p>
+        Name, short name (top bar), status line (above the name), card description, quotes (one per line), icon and
+        heading font.
+      </p>
+
+      <h3>Background</h3>
+      <ul>
+        <li><strong>Upload a picture</strong> from your device. It is resized and stored with the mode (up to about
+          1.5 MB each, 3.5 MB for all your pictures together).</li>
+        <li>Or paste a <strong>picture or video link</strong> (<code>https://</code>). Videos play as a quiet loop.</li>
+        <li>Or choose the <strong>default picture</strong>, or <strong>no picture</strong> for a colour gradient.</li>
+      </ul>
+
+      <h3>Colours</h3>
+      <p>Every colour of the mode: main, highlight, secondary, background, background 2, panels, text, soft text, lines and glow.</p>
+
+      <h3>Atmosphere layers</h3>
+      <p>Film grain, scanlines, vignette, dust, daylight and haze, each on or off for this mode.</p>
+
+      <h3>Status readouts</h3>
+      <p>
+        The text of the status bar, the small stats panel and the ticker lines. (They show only when
+        <em>Status readouts</em> is on in Settings.)
+      </p>
+
+      <h3>Playlists</h3>
+      <ul>
+        <li><strong>Add a playlist</strong> to any mode: a name and a YouTube <strong>playlist link</strong>, or one or
+          more <strong>video links</strong> separated by commas.</li>
+        <li><strong>Rename</strong>, <strong>relink</strong> or <strong>remove</strong> any playlist — the built-in ones
+          too. Leave a built-in playlist's link empty to go back to the site's default.</li>
+        <li>The playlist must be <em>Public</em> or <em>Unlisted</em> on YouTube; private ones can't be embedded.</li>
+      </ul>
+
+      <h3>Backup</h3>
+      <ul>
+        <li><strong>Download</strong> everything — every mode, playlist, picture and setting — as one file.</li>
+        <li><strong>Restore from file</strong> — a full backup replaces what is here; a shared mode is
+          <em>added</em> as a new mode.</li>
+        <li><strong>Share</strong> one mode as a file a friend can add with <em>Restore from file</em>.</li>
+      </ul>
+
+      <h2 id="settings">Settings</h2>
+      <p>The <strong>gear</strong> in the top bar or in the expanded player.</p>
+      <div class="table">
+        <table>
+          <tbody>
+            <tr><td><strong>Animations</strong></td><td>Transitions, scene movement and the wipe between modes. Off on its own if your device asks for reduced motion.</td></tr>
+            <tr><td><strong>Ambient effects</strong></td><td>Film grain, dust, haze and light over the picture.</td></tr>
+            <tr><td><strong>Status readouts</strong></td><td>The connection strip and the little stats panel. Off at first.</td></tr>
+            <tr><td><strong>Quotes</strong></td><td>Keep the mode's quote on screen. Off, it still appears for a moment when you click.</td></tr>
+            <tr><td><strong>Clock</strong></td><td>Time and date in the top corner on larger screens.</td></tr>
+            <tr><td><strong>Volume, Muted</strong></td><td>Same as the player.</td></tr>
+            <tr><td><strong>Sleep timer</strong></td><td>Stops the music after 15, 30, 60 or 90 minutes.</td></tr>
+            <tr><td><strong>Playlist for this mode</strong></td><td>Switch playlist, or jump to Customize to add one.</td></tr>
+            <tr><td><strong>Install Vibe Mode as an app</strong></td><td>Shown only where the browser supports it. See <a href="#app">Install</a>.</td></tr>
+            <tr><td><strong>Your data</strong></td><td>What is and isn't sent. See <a href="#data">Your data</a>.</td></tr>
+            <tr><td><strong>Reset everything</strong></td><td>Asks twice, then clears every customisation from this browser and signs it out. Your cloud copy stays for your other devices.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2 id="shortcuts">Keyboard shortcuts</h2>
+      <div class="table">
+        <table>
+          <tbody>
+            <tr><td><kbd>Space</kbd></td><td>Play / pause</td></tr>
+            <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Previous / next track</td></tr>
+            <tr><td><kbd>M</kbd></td><td>Mute / unmute</td></tr>
+            <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>Jump to that mode</td></tr>
+            <tr><td><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd></td><td>Mode picker</td></tr>
+            <tr><td><kbd>C</kbd></td><td>Customize</td></tr>
+            <tr><td><kbd>?</kbd></td><td>Shortcut help</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Close the open panel</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Shortcuts never fire while you type, and step aside for the button or slider you have focused.</p>
+
+      <h2 id="links">Links to a mode</h2>
+      <p>The address bar always shows where you are, so any link opens straight into that mode and playlist:</p>
+      <ul>
+        <li><code>https://vibe-mode.pages.dev/?mode=metro</code></li>
+        <li><code>https://vibe-mode.pages.dev/?mode=cab-wala&amp;playlist=cab-rain</code></li>
+      </ul>
+      <p>
+        <strong>Copy a link to this vibe</strong> in the expanded player copies the current one. Short names work
+        too: <code>train</code>, <code>subway</code>, <code>cab</code>, <code>taxi</code>, <code>work</code>,
+        <code>radio</code>, <code>fm</code>, <code>car</code>, <code>roadtrip</code>, <code>clg</code>,
+        <code>campus</code>, <code>home</code>. An unknown name opens the landing screen. Playlist ids:
+        <code>judaad-night</code>, <code>judaad-chai</code>, <code>metro-vibes</code>, <code>metro-rush</code>,
+        <code>train-window</code>, <code>train-night</code>, <code>cab-night</code>, <code>cab-rain</code>,
+        <code>office-focus</code>, <code>office-lunch</code>, <code>radio-retro</code>, <code>radio-latenight</code>,
+        <code>gadi-hits</code>, <code>gadi-highway</code>, <code>college-vibes</code>, <code>college-canteen</code>.
+      </p>
+
+      <h2 id="account">Signing in</h2>
+      <p>Signing in is optional, free, and only with Google. The <strong>profile icon</strong> (top right) opens it.</p>
+      <div class="table">
+        <table>
+          <thead>
+            <tr><th></th><th>Not signed in</th><th>Signed in with Google</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Music, modes, Customize, Settings</td><td>✅ in this browser</td><td>✅</td></tr>
+            <tr><td>Your modes are kept</td><td>in this browser only</td><td>in this browser and your account</td></tr>
+            <tr><td>Other browsers and devices</td><td>❌</td><td>✅ as many as you like</td></tr>
+            <tr><td>AI assistants (Claude, ChatGPT…)</td><td>❌</td><td>✅</td></tr>
+            <tr><td>Anything sent to the site</td><td>nothing</td><td>your modes, and how you use the site</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li><strong>First sign-in</strong> makes your account from the modes in this browser.</li>
+        <li>Signing in on a browser that already has <em>its own</em> modes asks which to keep:
+          <strong>Load my account's</strong> or <strong>Keep this browser's</strong>.</li>
+        <li>Changes save on their own a couple of seconds after you stop. The Account panel shows
+          <em>Saved to the cloud</em> with the time.</li>
+      </ul>
+
+      <h2 id="devices">Your devices</h2>
+      <ul>
+        <li><strong>Another phone, laptop or browser:</strong> open Vibe Mode there and sign in with Google. There are no
+          pairing links or codes — every device signs in itself.</li>
+        <li>Changes from another device arrive when you come back to the tab, or press the ↻ button in the Account panel.</li>
+        <li><strong>Sign out</strong> — this browser only. Its modes stay here.</li>
+        <li><strong>Sign out other devices</strong> — every other browser and every connected AI assistant loses access.</li>
+        <li><strong>Delete my cloud copy</strong> — deletes your account's data and history for good. The modes in this
+          browser stay.</li>
+      </ul>
+      <p class="note">If two devices change things within the same few seconds, the later save wins.</p>
+
+      <h2 id="ai">AI assistants</h2>
+      <p>Signed in, you can let Claude, ChatGPT or another assistant change your modes and play music for you.</p>
+
+      <h3>Connect one</h3>
+      <ol>
+        <li>Sign in, open the Account panel and copy <strong>Your MCP server address</strong>:
+          <code>https://vibe-mode.pages.dev/mcp</code></li>
+        <li><strong>Claude:</strong> Settings → Connectors → Add custom connector → paste.<br />
+          <strong>ChatGPT:</strong> Settings → Apps &amp; Connectors → Create → paste, sign-in: OAuth.</li>
+        <li>It sends you to a Vibe Mode page that says what it will be able to do. Sign in with Google and approve.</li>
+      </ol>
+
+      <h3>What it can do</h3>
+      <div class="table">
+        <table>
+          <tbody>
+            <tr><td><code>get_my_vibe</code></td><td>Read your modes, playlists and settings</td></tr>
+            <tr><td><code>update_mode</code>, <code>add_mode</code>, <code>remove_mode</code>, <code>restore_mode</code></td><td>Change names, words, colours, pictures; add, hide or bring back modes</td></tr>
+            <tr><td><code>add_playlist</code>, <code>update_playlist</code></td><td>Add, rename, relink or remove playlists</td></tr>
+            <tr><td><code>set_preferences</code></td><td>Animations, ambient effects, clock, status readouts, quotes</td></tr>
+            <tr><td><code>player_status</code>, <code>control_player</code></td><td>See what's playing; play, pause, next, previous, mute, volume, switch mode, pick a playlist</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        <strong>It can't</strong> see your Google password, delete your account, or sign your devices out. Its access
+        works only for these tools. <em>Sign out other devices</em> disconnects it.
+      </p>
+
+      <h3>Let AI control this tab</h3>
+      <p>
+        To let the assistant drive the player, switch on <strong>Let AI control this tab</strong> in the Account panel,
+        in the tab that is playing. It is off by default, applies to that one tab, and checks for commands every few
+        seconds while on. Edits to your modes reach an open tab when you come back to it or reload.
+      </p>
+
+      <h3>Things to ask</h3>
+      <ul>
+        <li>"Switch Vibe Mode to the train and play something for a night journey."</li>
+        <li>"Make me a Hostel mode with dark green colours and add this playlist: …"</li>
+        <li>"What's playing on Vibe Mode? Skip it and turn the volume down to 30."</li>
+      </ul>
+      <p class="muted">
+        For AI tools: a machine-readable summary is at <a href="/llms.txt">/llms.txt</a>.
+      </p>
+
+      <h2 id="data">Your data</h2>
+      <ul>
+        <li><strong>Not signed in: nothing leaves your browser.</strong> No counts, no reports, no ids. Your modes live
+          in your browser's storage.</li>
+        <li><strong>Signed in:</strong> your modes, playlists, pictures and settings are saved to your account; and how
+          you use the site — visits, listening time, which mode, playlist and song, features used, page speed, the
+          kind of any error — is kept with your account for the site's owner.</li>
+        <li>Never kept: your IP address, your browser's full identity string, or error messages. Your own mode and
+          playlist names are never sent as usage — only "own mode".</li>
+        <li>Sign out to stop it on that browser. Delete your cloud copy to remove it.</li>
+      </ul>
+      <p>The full details: <a href="/privacy">Privacy</a>.</p>
+
+      <h2 id="app">Install as an app</h2>
+      <p>
+        Where the browser supports it (Chrome, Edge, Android), <em>Settings → Install Vibe Mode as an app</em> puts it
+        in its own window with an icon. On iPhone and iPad, use Safari's <em>Share → Add to Home Screen</em>. Repeat
+        visits open instantly; the music itself always needs the internet.
+      </p>
+
+      <h2 id="owner">For the site owner</h2>
+      <ul>
+        <li><strong><code>/admin</code></strong> — the owner's dashboard: signed-in visitors, who is playing now,
+          AI-controlled tabs, visits by day, browser, device and country, listening minutes per mode, playlist and song,
+          features used, problems, page speed, the site defaults, and each account's history. Read-only. Opened with an
+          admin Google account or the owner key.</li>
+        <li><strong>Site defaults</strong> — which YouTube playlist each built-in playlist plays, and each mode's
+          picture, live in the site's database. A change shows to every visitor on their next load, with no new
+          version of the site.</li>
+        <li><strong>Owner AI link</strong> — an assistant connected with the owner link can list and change those site
+          defaults.</li>
+      </ul>
+
+      <h2 id="help">When something goes wrong</h2>
+      <div class="table">
+        <table>
+          <tbody>
+            <tr><td><strong>Music doesn't start</strong></td><td>Press play once — browsers need a first press. Check the tab isn't muted.</td></tr>
+            <tr><td><strong>"Playlist not set up yet"</strong></td><td>That playlist has no link. Add one in Customize, or pick another chip.</td></tr>
+            <tr><td><strong>A playlist won't play</strong></td><td>It must be Public or Unlisted on YouTube. Private playlists can't be embedded.</td></tr>
+            <tr><td><strong>Changes don't show on my other device</strong></td><td>Come back to that tab, or press ↻ in the Account panel. Make sure both are signed in with the same Google account.</td></tr>
+            <tr><td><strong>"This browser was signed out"</strong></td><td>It was signed out from another device. Sign in again — the modes in this browser are untouched.</td></tr>
+            <tr><td><strong>"No room left" for a picture</strong></td><td>Pictures share about 3.5 MB per account. Remove an uploaded picture, or paste a picture link instead.</td></tr>
+            <tr><td><strong>The site shows an error screen</strong></td><td>It offers to download a backup first, then start fresh. Restore the backup in Customize.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p><a href="/">← Back to Vibe Mode</a> · <a href="/privacy">Privacy</a></p>
+    </main>
+  </body>
+</html>

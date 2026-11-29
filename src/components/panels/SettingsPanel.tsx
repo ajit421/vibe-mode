@@ -204,6 +204,10 @@ export function SettingsPanel({ open, onClose, onOpenCustomize }: SettingsPanelP
             <a className="underline hover:text-ink" href="/privacy" target="_blank" rel="noopener">
               Privacy
             </a>
+            {' · '}
+            <a className="underline hover:text-ink" href="/docs" target="_blank" rel="noopener">
+              Help &amp; docs
+            </a>
           </p>
         </section>
 
