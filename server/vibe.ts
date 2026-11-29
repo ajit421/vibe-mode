@@ -1,7 +1,9 @@
 import { PLAYLISTS } from '../src/music/playlists';
 import { normaliseSource } from '../src/music/resolve';
 import { safeImageUrl } from '../src/themes/backgrounds';
-import { LINE_LIMITS, MAX_ADDED_MODES, TEXT_LIMITS } from '../src/themes/limits';
+import { EFFECT_KEYS, FONT_KEYS, ICON_KEYS, LINE_LIMITS, MAX_ADDED_MODES, TEXT_LIMITS } from '../src/themes/limits';
+
+export { EFFECT_KEYS, FONT_KEYS, ICON_KEYS };
 
 /*
  * A visitor's saved data (`profiles.data`, the backup shape minus pictures),
@@ -97,6 +99,18 @@ function text(value: string, field: keyof typeof TEXT_LIMITS): string {
   return value;
 }
 
+/** A list of lines within the same limits the Customize panel keeps (limits.ts). */
+function lineList(value: string[], field: keyof typeof LINE_LIMITS, label: string): string[] {
+  const [count, length] = LINE_LIMITS[field];
+  if (value.length > count || value.some((line) => line.length > length)) {
+    throw new ToolError(`At most ${count} ${label} of ${length} characters each.`);
+  }
+  return value;
+}
+
+/** The fields an assistant can see and change on a mode — what the Customize panel edits. */
+const EDIT_FIELDS = ['name', 'shortName', 'kicker', 'description', 'quotes', 'ticker', 'stats', 'hud', 'colors', 'effects', 'icon', 'headingFont'] as const;
+
 /* ── Reading ───────────────────────────────────────────────────────────── */
 
 /** Everything an assistant needs to talk about the visitor's modes. */
@@ -107,10 +121,18 @@ export function overview(data: VibeData) {
       const edit = edits[id] ?? {};
       const base = baseOf(data, id) as string;
       const removed = new Set(edit.removedPlaylists ?? []);
+      // What the person changed (the rest is the built-in mode's look), named as update_mode names it.
+      const changed = Object.fromEntries(
+        EDIT_FIELDS.filter((key) => edit[key] !== undefined).map((key) => [
+          { kicker: 'statusLine', hud: 'statusBar' }[key as string] ?? key,
+          edit[key],
+        ]),
+      );
       return {
         id,
         ...(id === base ? { builtIn: true } : { copyOf: base }),
         ...(typeof edit.name === 'string' ? { name: edit.name } : {}),
+        ...(Object.keys(changed).length ? { changed } : {}),
         hidden: edit.hidden === true,
         deleted: edit.deleted === true,
         picture:
@@ -141,7 +163,17 @@ export interface ModePatch {
   statusLine?: string;
   description?: string;
   quotes?: string[];
+  /** Lines of the scrolling ticker in the status strip. */
+  ticker?: string[];
+  /** "Label: value" lines for the stats panel. */
+  stats?: string[];
+  /** "Label: value" lines for the status bar. */
+  statusBar?: string[];
   colors?: Partial<Record<(typeof COLOR_KEYS)[number], string>>;
+  /** Atmosphere layers on (true) or off (false); the ones not named keep their setting. */
+  effects?: Partial<Record<(typeof EFFECT_KEYS)[number], boolean>>;
+  icon?: (typeof ICON_KEYS)[number];
+  headingFont?: (typeof FONT_KEYS)[number];
   hidden?: boolean;
   /** An http(s) URL or site path, "none" for the colour gradient, "default" for the site's picture. */
   picture?: string;
@@ -155,12 +187,25 @@ export function updateMode(data: VibeData, id: string, patch: ModePatch): { drop
   if (patch.shortName !== undefined) edit.shortName = text(patch.shortName.trim(), 'shortName');
   if (patch.statusLine !== undefined) edit.kicker = text(patch.statusLine, 'kicker');
   if (patch.description !== undefined) edit.description = text(patch.description, 'description');
-  if (patch.quotes !== undefined) {
-    const [count, length] = LINE_LIMITS.quotes;
-    if (patch.quotes.length > count || patch.quotes.some((line) => line.length > length)) {
-      throw new ToolError(`At most ${count} quotes of ${length} characters each.`);
+  if (patch.quotes !== undefined) edit.quotes = lineList(patch.quotes, 'quotes', 'quotes');
+  if (patch.ticker !== undefined) edit.ticker = lineList(patch.ticker, 'ticker', 'ticker lines');
+  if (patch.stats !== undefined) edit.stats = lineList(patch.stats, 'stats', 'stats lines');
+  if (patch.statusBar !== undefined) edit.hud = lineList(patch.statusBar, 'hud', 'status-bar lines');
+  if (patch.effects) {
+    for (const [key, on] of Object.entries(patch.effects)) {
+      if (!(EFFECT_KEYS as readonly string[]).includes(key) || typeof on !== 'boolean') {
+        throw new ToolError(`Atmosphere layers are true/false for: ${EFFECT_KEYS.join(', ')}.`);
+      }
     }
-    edit.quotes = patch.quotes;
+    edit.effects = { ...(edit.effects as Record<string, boolean> | undefined), ...patch.effects };
+  }
+  if (patch.icon !== undefined) {
+    if (!(ICON_KEYS as readonly string[]).includes(patch.icon)) throw new ToolError(`Icons: ${ICON_KEYS.join(', ')}.`);
+    edit.icon = patch.icon;
+  }
+  if (patch.headingFont !== undefined) {
+    if (!(FONT_KEYS as readonly string[]).includes(patch.headingFont)) throw new ToolError(`Heading fonts: ${FONT_KEYS.join(', ')}.`);
+    edit.headingFont = patch.headingFont;
   }
   if (patch.colors) {
     for (const [key, value] of Object.entries(patch.colors)) {
@@ -190,8 +235,12 @@ export function updateMode(data: VibeData, id: string, patch: ModePatch): { drop
   return { dropUpload };
 }
 
-/** A new mode copied from an existing one; returns its id. */
-export function addMode(data: VibeData, copyOf: string, name?: string): string {
+/**
+ * A new mode; returns its id. A copy takes the source's look and the person's
+ * own playlists; `blank` (like "New mode" in the panel) borrows only its
+ * colours and fonts and starts empty — no picture, words or playlists.
+ */
+export function addMode(data: VibeData, copyOf: string, name?: string, blank = false): string {
   requireMode(data, copyOf);
   // The same cap as the Customize panel: the browser keeps only the first
   // MAX_ADDED_MODES when it reads the data back, so a mode past it would be
@@ -203,15 +252,56 @@ export function addMode(data: VibeData, copyOf: string, name?: string): string {
   const source = data.customization.edits[copyOf] ?? {};
   // Like "Make a copy" in the panel, minus an uploaded picture: that lives in
   // its own table, so the copy starts on the default picture instead.
-  const edit: Edit = { ...structuredClone(source), hidden: undefined, deleted: undefined };
+  const base = baseOf(data, copyOf) as string;
+  const edit: Edit = blank
+    ? {
+        shortName: 'New',
+        kicker: '',
+        description: 'A place of my own.',
+        icon: 'sparkle',
+        image: null,
+        quotes: [],
+        stats: [],
+        hud: [],
+        ticker: [],
+        effects: {},
+        removedPlaylists: (PLAYLISTS[base] ?? []).map((playlist) => playlist.id),
+      }
+    : { ...structuredClone(source), hidden: undefined, deleted: undefined };
   if (edit.image === 'upload') delete edit.image;
-  edit.name = text((name ?? `My ${typeof source.name === 'string' ? source.name : copyOf}`).trim(), 'name');
-  data.customization.added.push({ id, baseId: baseOf(data, copyOf) as string });
+  const fallback = blank ? 'New mode' : `My ${typeof source.name === 'string' ? source.name : copyOf}`;
+  edit.name = text((name ?? fallback).trim() || fallback, 'name');
+  data.customization.added.push({ id, baseId: base });
   data.customization.edits[id] = edit;
   if (data.customization.order.length) data.customization.order.push(id);
-  const own = data.customPlaylists[copyOf];
+  const own = blank ? undefined : data.customPlaylists[copyOf];
   if (own?.length) data.customPlaylists[id] = own.map((playlist) => ({ ...playlist, id: `custom-${randomId(8)}` }));
   return id;
+}
+
+/**
+ * Undoes every change to a mode, as "Reset" in the panel does: it looks as it
+ * shipped again, picture included. A person's own mode keeps its name, so two
+ * modes don't end up with the same one. The caller deletes its uploaded picture too.
+ */
+export function resetMode(data: VibeData, id: string): void {
+  requireMode(data, id);
+  const name = ADDED_ID.test(id) ? data.customization.edits[id]?.name : undefined;
+  delete data.customization.edits[id];
+  if (typeof name === 'string') data.customization.edits[id] = { name };
+}
+
+/** Puts a mode at `position` (1 = first) in the picker and number keys. */
+export function moveMode(data: VibeData, id: string, position: number): void {
+  requireMode(data, id);
+  const all = allModes(data);
+  // The stored order first (known ids only), then any mode it doesn't list, in
+  // catalogue order — how buildThemes reads it in the browser.
+  const order = [...new Set([...data.customization.order.filter((item) => all.includes(item)), ...all])].filter(
+    (item) => item !== id,
+  );
+  order.splice(Math.min(Math.max(Math.round(position), 1), order.length + 1) - 1, 0, id);
+  data.customization.order = order;
 }
 
 /** Built-in modes go to the bin (restorable); added ones are removed. */

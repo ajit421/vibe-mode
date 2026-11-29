@@ -22,5 +22,17 @@ export const LINE_LIMITS = {
  */
 export const MAX_ADDED_MODES = 50;
 
+/*
+ * Names a mode's icon, heading font and atmosphere layers can take. Here, not
+ * in customize.ts, because the server (the AI tools) checks them too and
+ * can't import the icon components; customize.ts makes its maps match these.
+ */
+export const ICON_KEYS = [
+  'home', 'metro', 'tram', 'cab', 'car', 'bus', 'bike', 'plane', 'study', 'work', 'radio', 'headphones',
+  'music', 'coffee', 'night', 'day', 'hills', 'sea', 'beach', 'love', 'sparkle', 'games', 'reading', 'laptop',
+] as const;
+export const FONT_KEYS = ['grotesk', 'inter', 'mono', 'serif', 'system'] as const;
+export const EFFECT_KEYS = ['grain', 'vignette', 'scanlines', 'dust', 'haze', 'daylight'] as const;
+
 /** Room for uploaded pictures: under the ~5 MB browsers give a site, with space left for the rest. */
 export const UPLOAD_BUDGET = 3_500_000;

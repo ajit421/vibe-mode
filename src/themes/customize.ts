@@ -28,7 +28,16 @@ import {
 import type { VibeColors, VibeEffects, VibeHudItem, VibeStat, VibeTheme } from '@/types/theme';
 import { safeCustomImage } from '@/themes/backgrounds';
 import { normaliseSource, sourceFields } from '@/music/resolve';
-import { LINE_LIMITS, MAX_ADDED_MODES, MAX_IMAGE_LENGTH, TEXT_LIMITS, UPLOAD_BUDGET } from '@/themes/limits';
+import {
+  EFFECT_KEYS as EFFECTS,
+  FONT_KEYS,
+  ICON_KEYS,
+  LINE_LIMITS,
+  MAX_ADDED_MODES,
+  MAX_IMAGE_LENGTH,
+  TEXT_LIMITS,
+  UPLOAD_BUDGET,
+} from '@/themes/limits';
 
 /* ══════════════════════════════════════════════════════════════════════════
  *  LISTENER CUSTOMISATION
@@ -66,14 +75,7 @@ export const COLOR_KEYS = [
   'glow',
 ] as const satisfies readonly (keyof VibeColors)[];
 
-export const EFFECT_KEYS = [
-  'grain',
-  'vignette',
-  'scanlines',
-  'dust',
-  'haze',
-  'daylight',
-] as const satisfies readonly (keyof VibeEffects)[];
+export const EFFECT_KEYS = EFFECTS satisfies readonly (keyof VibeEffects)[];
 
 /** Icons a listener can give a mode. Stored by key — a component can't be saved. */
 export const MODE_ICONS = {
@@ -101,7 +103,7 @@ export const MODE_ICONS = {
   games: Gamepad2,
   reading: BookOpen,
   laptop: Laptop,
-} satisfies Record<string, LucideIcon>;
+} satisfies Record<(typeof ICON_KEYS)[number], LucideIcon>; // exactly the names limits.ts lists
 export type IconKey = keyof typeof MODE_ICONS;
 
 /** Heading fonts on offer — only families `index.html` already loads, plus system stacks. */
@@ -111,7 +113,7 @@ export const HEADING_FONTS = {
   mono: { label: 'IBM Plex Mono', stack: '"IBM Plex Mono", "Cascadia Mono", Consolas, monospace' },
   serif: { label: 'Serif', stack: 'Georgia, "Times New Roman", serif' },
   system: { label: 'System', stack: 'system-ui, "Segoe UI", Roboto, sans-serif' },
-} as const;
+} as const satisfies Record<(typeof FONT_KEYS)[number], { label: string; stack: string }>;
 export type FontKey = keyof typeof HEADING_FONTS;
 
 export { TEXT_LIMITS };
