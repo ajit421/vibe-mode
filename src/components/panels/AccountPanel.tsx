@@ -214,6 +214,9 @@ function SignedIn() {
           <li>
             <span className="text-ink">ChatGPT:</span> Settings → Apps &amp; Connectors → Create → paste, sign-in: OAuth.
           </li>
+          <li>
+            <span className="text-ink">Gemini:</span> Connectors → + Custom → paste, leave client ID and secret empty.
+          </li>
         </ol>
         <Switch
           checked={sync.remoteControl}

@@ -25,7 +25,7 @@ Vibe Mode is a remote MCP server (Streamable HTTP, JSON responses):
 
 - Server URL: `https://vibe-mode.pages.dev/mcp`
 - Auth: OAuth 2.1 with PKCE (S256) and dynamic client registration. Metadata: `https://vibe-mode.pages.dev/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server`. The person signs in with Google and approves the app once.
-- Claude: Settings → Connectors → Add custom connector → paste the URL. ChatGPT: Settings → Apps & Connectors → Create → paste the URL, auth OAuth.
+- Claude: Settings → Connectors → Add custom connector → paste the URL. ChatGPT: Settings → Apps & Connectors → Create → paste the URL, auth OAuth. Gemini: Connectors → + Custom → paste the URL, leave client ID and secret empty.
 
 Tools, for the signed-in person:
 

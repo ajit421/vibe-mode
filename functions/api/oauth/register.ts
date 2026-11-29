@@ -8,6 +8,8 @@ import { CORS_HEADERS, MAX_CLIENTS, oauthError, validRedirect, withCors } from '
 
 /** When registration is full, clients older than this are cleared to make room. */
 const CLIENT_MAX_AGE_MS = 90 * 86_400_000;
+/** Redirect URIs one app may register. */
+const MAX_REDIRECTS = 10;
 
 export const onRequestOptions: Handler = async () => new Response(null, { status: 204, headers: CORS_HEADERS });
 
@@ -22,8 +24,10 @@ export const onRequestPost: Handler = async ({ env, request }) => {
     return oauthError(400, 'invalid_client_metadata', 'Expected JSON.');
   }
   const uris = Array.isArray(body?.redirect_uris) ? body.redirect_uris : [];
-  if (uris.length < 1 || uris.length > 5 || !uris.every(validRedirect)) {
-    return oauthError(400, 'invalid_redirect_uri', 'Give 1-5 redirect URIs: https, or http on localhost.');
+  // 10, not 5: Gemini registers six at once (three Google hosts × two paths),
+  // and one too many fails the whole registration as "redirect URL rejected".
+  if (uris.length < 1 || uris.length > MAX_REDIRECTS || !uris.every(validRedirect)) {
+    return oauthError(400, 'invalid_redirect_uri', `Give 1-${MAX_REDIRECTS} redirect URIs: https, or http on localhost.`);
   }
   const name = typeof body.client_name === 'string' && body.client_name.trim() ? body.client_name.trim().slice(0, 80) : null;
 

@@ -838,6 +838,14 @@ describe('OAuth for the personal MCP server (/mcp)', () => {
     expect(await ok.json()).toMatchObject({ client_name: 'Claude', token_endpoint_auth_method: 'none' });
   });
 
+  it('accepts Gemini, which registers six return addresses at once — but not more than ten', async () => {
+    const hosts = ['oauth-redirect.googleusercontent.com', 'oauth-redirect-sandbox.googleusercontent.com', 'oauth-redirect-test.googleusercontent.com'];
+    const six = hosts.flatMap((host) => [`https://${host}/r/a`, `https://${host}/r/b`]);
+    expect((await register({ redirect_uris: six, client_name: 'Gemini' })).status).toBe(201);
+    const eleven = Array.from({ length: 11 }, (_, i) => `https://example.com/cb/${i}`);
+    expect((await register({ redirect_uris: eleven })).status).toBe(400);
+  });
+
   it('runs the whole flow: approve with Google → code → token → MCP as that visitor', async () => {
     const { client_id } = await (await register({ redirect_uris: [REDIRECT], client_name: 'Claude' })).json<{ client_id: string }>();
     const lookup = (redirect: string) =>
