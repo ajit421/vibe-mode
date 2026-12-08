@@ -137,6 +137,76 @@ export const PLAYLISTS: Record<string, PlaylistDefinition[]> = {
       mood: 'Highway',
     },
   ],
+  'chai-tapri': [
+    {
+      id: 'chai-adda',
+      name: 'Tapri Adda',
+      description: 'Cutting chai, three opinions, zero conclusions.',
+      mood: 'Warm',
+    },
+    {
+      id: 'chai-shaam',
+      name: 'Shaam Ki Chai',
+      description: 'Sunset, a Parle-G and nowhere to be.',
+      mood: 'Slow',
+    },
+  ],
+  'hostel-raat': [
+    {
+      id: 'hostel-maggi',
+      name: '2AM Maggi Run',
+      description: 'Corridor lights off, kettle on.',
+      mood: 'Late night',
+    },
+    {
+      id: 'hostel-wing',
+      name: 'Wing Ki Party',
+      description: 'Someone’s speaker, everyone’s playlist.',
+      mood: 'Loud',
+    },
+  ],
+  'exam-night': [
+    {
+      id: 'exam-focus',
+      name: 'Syllabus Khatam Karo',
+      description: 'No lyrics, no excuses, one unit at a time.',
+      mood: 'Focus',
+    },
+    {
+      id: 'exam-revision',
+      name: 'Raat Bhar Revision',
+      description: 'Five units, one night, unlimited chai.',
+      mood: 'Late night',
+    },
+  ],
+  barish: [
+    {
+      id: 'barish-window',
+      name: 'Khidki Pe Barish',
+      description: 'Rain on the glass, pakode in the kitchen.',
+      mood: 'Rainy',
+    },
+    {
+      id: 'barish-yaadein',
+      name: 'Bheegi Yaadein',
+      description: 'Old songs that only make sense when it rains.',
+      mood: 'Romantic',
+    },
+  ],
+  'shaadi-season': [
+    {
+      id: 'shaadi-sangeet',
+      name: 'Sangeet Practice',
+      description: 'The steps are 40% done and the function is tonight.',
+      mood: 'Dance',
+    },
+    {
+      id: 'shaadi-baraat',
+      name: 'Baraat Mode',
+      description: 'Dhol, naagin dance and an uncle who will not stop.',
+      mood: 'Loud',
+    },
+  ],
 
   college: [
     {

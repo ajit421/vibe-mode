@@ -10,6 +10,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "og": "node scripts/generate-og.mjs",
+    "cards": "node scripts/mode-cards.mjs",
+    "share-pages": "vitest run -u src/themes/share-pages.test.ts",
     "db:migrate": "wrangler d1 migrations apply vibe-mode --remote",
     "preview:cf": "npm run build && wrangler d1 migrations apply vibe-mode --local && wrangler pages dev",
     "typecheck": "tsc -b --noEmit",

@@ -40,7 +40,12 @@
     { "name": "Office Mode", "short_name": "Office", "url": "/?mode=office" },
     { "name": "Radio Wala", "short_name": "Radio", "url": "/?mode=radio-wala" },
     { "name": "Gadi Wala", "short_name": "Gadi", "url": "/?mode=gadi-wala" },
-    { "name": "College Wala", "short_name": "College", "url": "/?mode=college" }
+    { "name": "College Wala", "short_name": "College", "url": "/?mode=college" },
+    { "name": "Chai Tapri", "short_name": "Tapri", "url": "/?mode=chai-tapri" },
+    { "name": "Hostel Raat", "short_name": "Hostel", "url": "/?mode=hostel-raat" },
+    { "name": "Exam Night", "short_name": "Exam", "url": "/?mode=exam-night" },
+    { "name": "Barish", "short_name": "Barish", "url": "/?mode=barish" },
+    { "name": "Shaadi Season", "short_name": "Shaadi", "url": "/?mode=shaadi-season" }
   ],
   "screenshots": [
     {

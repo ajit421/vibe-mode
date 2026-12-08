@@ -84,7 +84,8 @@ describe('the address bar', () => {
   it('builds a clean share link', () => {
     history.replaceState(null, '', '/?utm=tracking#sync=secret');
     const link = new URL(buildShareUrl({ mode: 'metro', playlist: 'metro-vibes' }));
-    expect(link.search).toBe('?mode=metro&playlist=metro-vibes');
+    expect(link.pathname).toBe('/m/metro'); // the mode's preview page, which forwards to /?mode=metro
+    expect(link.search).toBe('?playlist=metro-vibes');
     expect(link.hash).toBe(''); // a sync key must never ride along in a share link
   });
 });

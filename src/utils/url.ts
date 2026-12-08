@@ -32,10 +32,15 @@ export function syncUrlState(state: VibeUrlState): void {
   }
 }
 
+/**
+ * A link to a built-in mode. `/m/<id>` is a static page (public/m/, written by
+ * share-pages.test.ts) whose only job is to give chat apps that mode's own
+ * title and picture for the preview — `/?mode=` can't, it is always the same
+ * index.html — and then forward to `/?mode=<id>`, keeping `?playlist=`.
+ */
 export function buildShareUrl(state: VibeUrlState): string {
   if (typeof window === 'undefined') return '';
-  const url = new URL(window.location.origin + window.location.pathname);
-  if (state.mode) url.searchParams.set('mode', state.mode);
+  const url = new URL(state.mode ? `/m/${encodeURIComponent(state.mode)}` : '/', window.location.origin);
   if (state.playlist) url.searchParams.set('playlist', state.playlist);
   return url.toString();
 }

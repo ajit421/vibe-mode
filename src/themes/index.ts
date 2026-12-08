@@ -7,6 +7,11 @@ import { office } from './office';
 import { radioWala } from './radio-wala';
 import { gadiWala } from './gadi-wala';
 import { college } from './college';
+import { chaiTapri } from './chai-tapri';
+import { hostelRaat } from './hostel-raat';
+import { examNight } from './exam-night';
+import { barish } from './barish';
+import { shaadiSeason } from './shaadi-season';
 
 /* ══════════════════════════════════════════════════════════════════════════
  *  THEME REGISTRY
@@ -29,6 +34,11 @@ export const THEMES: readonly VibeTheme[] = [
   radioWala,
   gadiWala,
   college,
+  chaiTapri,
+  hostelRaat,
+  examNight,
+  barish,
+  shaadiSeason,
 ];
 
 export const DEFAULT_THEME_ID = judaadHouse.id;

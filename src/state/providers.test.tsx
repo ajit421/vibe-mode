@@ -14,6 +14,8 @@ import { useVibe, type VibeContextValue } from './vibe-context';
 import { useSync, type SyncContextValue } from './sync-context';
 import { SYNC_STORAGE_KEY, fingerprint, splitBackup } from '@/sync/sync';
 import { STORAGE_KEYS } from '@/utils/storage';
+import { sharedModeLink } from '@/utils/sharedModeLink';
+import { useSharedModeLink } from '@/hooks/useSharedModeLink';
 
 /*
  * The real providers, wired as in App.tsx, against an in-memory stand-in for
@@ -382,6 +384,42 @@ describe('audit fixes — cloud save', () => {
     await settle(2500);
     expect(JSON.stringify(server.accounts.get('asha')!.data)).toBe(before); // not overwritten with the emptied browser
     expect(record().key).toBeNull();
+  });
+});
+
+describe('a mode shared as a link', () => {
+  it('opening the link adds the friend’s mode once, opens it, and cleans the address bar', async () => {
+    const link = await sharedModeLink({
+      app: 'vibe-mode',
+      version: 1,
+      kind: 'mode',
+      baseId: 'metro',
+      edit: { name: 'Dilli Metro' },
+      playlists: [],
+    });
+    history.replaceState(null, '', new URL(link).hash);
+    function LinkProbe() {
+      useSharedModeLink();
+      return null;
+    }
+    ({ unmount } = mount(
+      <LazyMotion features={domAnimation}>
+        <VibeProvider>
+          <ToastProvider>
+            <SyncProvider>
+              <Probe />
+              <LinkProbe />
+            </SyncProvider>
+          </ToastProvider>
+        </VibeProvider>
+      </LazyMotion>,
+    ));
+    await settle(100);
+    expect(ctx.vibe!.theme.name).toBe('Dilli Metro');
+    expect(ctx.vibe!.theme.baseId).toBe('metro');
+    expect(ctx.vibe!.hasEntered).toBe(true);
+    expect(location.hash).toBe('');
+    expect(ctx.vibe!.allThemes.filter((theme) => theme.name === 'Dilli Metro')).toHaveLength(1);
   });
 });
 

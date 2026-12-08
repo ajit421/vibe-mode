@@ -4,7 +4,7 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
-  Link2,
+  Share2,
   Loader2,
   Maximize2,
   Minimize2,
@@ -31,6 +31,9 @@ import { PlaylistChips } from './PlaylistChips';
 import { TrackList } from './TrackList';
 import { formatTime } from '@/utils/format';
 import { buildShareUrl } from '@/utils/url';
+import { sharedModeLink } from '@/utils/sharedModeLink';
+import { track as trackUse } from '@/utils/analytics';
+import { PLAYLISTS } from '@/music/playlists';
 import { cn } from '@/utils/cn';
 
 interface MusicPlayerProps {
@@ -41,7 +44,7 @@ interface MusicPlayerProps {
 
 export function MusicPlayer({ onOpenSettings, onOpenCustomize }: MusicPlayerProps) {
   const player = usePlayer();
-  const { theme, playlist, motionEnabled, hasEntered, addCustomPlaylist, selectPlaylist } = useVibe();
+  const { theme, playlist, motionEnabled, hasEntered, addCustomPlaylist, selectPlaylist, exportMode } = useVibe();
   const ThemeIcon = theme.icon;
   const { push } = useToast();
   const [expanded, setExpanded] = useState(false);
@@ -112,11 +115,37 @@ export function MusicPlayer({ onOpenSettings, onOpenCustomize }: MusicPlayerProp
   useEffect(() => setArtworkFailed(false), [thumbnailUrl]);
 
   const share = async () => {
-    // A demo isn't saved anywhere, so a link can only point at the mode.
-    const url = buildShareUrl({ mode: theme.id, playlist: demo ? null : (playlist?.id ?? null) });
+    // A listener's own mode (`baseId` is set only on those) exists only in
+    // their browser, so `?mode=my-…` would open nothing for a friend: the mode
+    // itself rides in the link instead. A built-in mode gets its preview page,
+    // with the playlist only if the friend has it too — not a demo, and not a
+    // playlist the listener added.
+    const shared = theme.baseId ? exportMode(theme.id) : null;
+    const builtInPlaylist =
+      !demo && PLAYLISTS[theme.id]?.some((item) => item.id === playlist?.id) ? playlist!.id : null;
+    const url = shared
+      ? await sharedModeLink(shared)
+      : buildShareUrl({ mode: theme.id, playlist: builtInPlaylist });
+    trackUse('share', shared ? 'own mode' : 'mode');
+    const text =
+      track && !unconfigured && !errored
+        ? `Listening to “${track.title}” in ${theme.name}`
+        : `My vibe right now: ${theme.name}`;
+    const pictureNote = shared?.upload ? ' Your own picture stays with you — too big for a link.' : '';
+
+    // The share sheet on phones (WhatsApp, Instagram… one tap away). On a
+    // laptop it's a clumsy system dialog, so there the link is copied instead.
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+      try {
+        await navigator.share({ title: theme.name, text, url });
+        return;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return; // they closed it
+      }
+    }
     try {
       await navigator.clipboard.writeText(url);
-      push('Link copied. Send someone your vibe.', 'SHARED');
+      push(`Link copied — paste it to a friend.${pictureNote}`, 'SHARED');
     } catch {
       push(url, 'LINK');
     }
@@ -199,9 +228,6 @@ export function MusicPlayer({ onOpenSettings, onOpenCustomize }: MusicPlayerProp
                   </div>
 
                   <div className="flex items-center gap-1">
-                    <IconButton label="Copy a link to this vibe" size="sm" onClick={share}>
-                      <Link2 />
-                    </IconButton>
                     {track && (
                       <a
                         href={track.url}
@@ -491,6 +517,14 @@ export function MusicPlayer({ onOpenSettings, onOpenCustomize }: MusicPlayerProp
               />
             </div>
           </div>
+
+          {/* On the bar itself, not in the drawer: it was there before, and
+              almost nobody opened the drawer to find it. */}
+          {!minimised && (
+            <IconButton label="Share this vibe with a friend" size="sm" onClick={() => void share()}>
+              <Share2 />
+            </IconButton>
+          )}
 
           {!minimised && (
             <IconButton

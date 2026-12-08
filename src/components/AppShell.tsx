@@ -3,6 +3,7 @@ import { AnimatePresence, MotionConfig, m } from 'motion/react';
 import { useVibe } from '@/state/vibe-context';
 import { usePlayer } from '@/state/player-context';
 import { useKeyboardShortcuts, type ShortcutMap } from '@/hooks/useKeyboardShortcuts';
+import { useSharedModeLink } from '@/hooks/useSharedModeLink';
 import { ThemeBackground } from '@/components/theme/ThemeBackground';
 import { SceneBackground } from '@/components/theme/SceneBackground';
 import { TransitionOverlay } from '@/components/theme/TransitionOverlay';
@@ -58,6 +59,7 @@ const CustomizePanel = lazy(() =>
 export function AppShell() {
   const { themes, hasEntered, enter, selectorOpen, setSelectorOpen, motionEnabled } = useVibe();
   const player = usePlayer();
+  useSharedModeLink();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
