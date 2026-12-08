@@ -389,6 +389,7 @@ describe('audit fixes — cloud save', () => {
 
 describe('a mode shared as a link', () => {
   it('opening the link adds the friend’s mode once, opens it, and cleans the address bar', async () => {
+    vi.useRealTimers();
     const link = await sharedModeLink({
       app: 'vibe-mode',
       version: 1,
@@ -414,7 +415,10 @@ describe('a mode shared as a link', () => {
         </VibeProvider>
       </LazyMotion>,
     ));
-    await settle(100);
+    // gzip runs on Node's real event loop, which fake timers never advance.
+    for (let i = 0; i < 50 && ctx.vibe!.theme.name !== 'Dilli Metro'; i += 1) {
+      await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+    }
     expect(ctx.vibe!.theme.name).toBe('Dilli Metro');
     expect(ctx.vibe!.theme.baseId).toBe('metro');
     expect(ctx.vibe!.hasEntered).toBe(true);

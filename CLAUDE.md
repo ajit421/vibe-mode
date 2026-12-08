@@ -18,6 +18,8 @@ Requires Node 20+.
 | `npm run lint` | ESLint over `**/*.{ts,tsx}` |
 | `npm run preview` | Serve the production build |
 | `npm run og` | Regenerate `public/og.png` |
+| `npm run cards` | Screenshot each pictured mode into `public/og/<id>.jpg` (needs a local Chrome/Edge; `-- <base url>` to use another site) |
+| `npm run share-pages` | Rewrite `public/m/<id>.html` after a mode's name or seo text changes |
 | `npm test` | Vitest, once (`vitest run`) |
 | `npm run deploy` | Build, then `wrangler pages deploy` to Cloudflare Pages |
 | `npm run preview:cf` | Build, apply `migrations/` to a local D1, serve with Functions on :8788 |
@@ -82,7 +84,7 @@ Precedence for a playlist: listener override (Customize / old Settings → local
 
 [src/themes/](src/themes/) — one file per mode exporting a `VibeTheme` (pure data: colours, typography, background gradient, hero copy, quotes, optional stats/hud/ticker/effects/seo). [src/themes/index.ts](src/themes/index.ts) is the registry array.
 
-Adding a mode is **two steps**: create the file, add it to `THEMES`. The mode picker, number-key shortcut, `?mode=` URL resolution, SEO title, playlist wiring and colour scheme are all derived from that array at runtime. Array *order* determines picker order and which number key (1–9) jumps to it. `aliases` let old or misspelt `?mode=` values keep resolving.
+Adding a mode is **two steps**: create the file, add it to `THEMES`. The next local `npm test` writes its share page (`public/m/<id>.html`); add its playlists to `PLAYLISTS` and, optionally, a shortcut in `public/site.webmanifest` (a test checks those point at real modes). Add its D1 `playlist`/`image` rows **before** deploying, or it ships with a bare gradient and no music; then `npm run cards` and `npm run share-pages` give its link a preview picture. The mode picker, number-key shortcut, `?mode=` URL resolution, SEO title, playlist wiring and colour scheme are all derived from that array at runtime. Array *order* determines picker order and which number key (1–9) jumps to it. `aliases` let old or misspelt `?mode=` values keep resolving.
 
 Read [src/types/theme.ts](src/types/theme.ts) first — it is the contract, and its doc comments explain what each optional block does.
 
@@ -101,6 +103,7 @@ Visitors have full control from the Customize panel (palette icon in the top bar
 - Server: `DATA_LIMIT` is UTF-8 bytes (D1 refuses a value over ~2 MB). Profiles are deleted only through `deleteProfile` in server/lib.ts; `retireCallerKey` uses it to remove a profile nothing can reach any more — after a sign-in elsewhere, and on "Sign out" (`DELETE /api/keys?self`).
 - After a deploy, an old tab's lazy CustomizePanel chunk is gone (Pages answers with index.html): AppShell reloads once instead of crashing, and sw.js never caches an HTML response under `/assets/`.
 - "Restore from file" takes a full backup (replaces everything) or a shared single mode (`kind: 'mode'`, always *added* under a new id). The crash screen downloads the same backup before it clears anything.
+- **Sharing** (the player bar's Share button, `share` in MusicPlayer.tsx): a built-in mode links to `/m/<id>` — a static page per mode ([share-pages.test.ts](src/themes/share-pages.test.ts) writes them as file snapshots) carrying that mode's preview tags and card (`public/og/<id>.jpg`), which forwards to `/?mode=<id>`. A listener's own mode can't be found by id on a friend's device, so it travels *in* the link: `/#add=<gzip+base64url SharedMode>` ([sharedModeLink.ts](src/utils/sharedModeLink.ts), picture left out), read once on load by `useSharedModeLink` and added through `importSettings` like a shared file. The fragment never reaches the server.
 
 ### Theming works through CSS custom properties, not components
 

@@ -4,7 +4,7 @@
 
 ## Open a mode or playlist directly (no sign-in)
 
-Links work for anyone: `https://vibe-mode.pages.dev/?mode=<mode>&playlist=<playlist>`.
+Links work for anyone: `https://vibe-mode.pages.dev/?mode=<mode>&playlist=<playlist>`. `https://vibe-mode.pages.dev/m/<mode>` is the same with a preview picture for chat apps (the player's Share button uses it).
 
 Modes, with their playlists:
 
@@ -16,6 +16,11 @@ Modes, with their playlists:
 - `radio-wala` — Radio Wala (also `radio`, `fm`): `radio-retro` Purane Gaane, `radio-latenight` Late Night Farmaish
 - `gadi-wala` — Gadi Wala (also `car`, `roadtrip`): `gadi-hits` Sabke Favourite, `gadi-highway` Highway Pe Full Volume
 - `college` — College Wala (also `campus`): `college-vibes` Backbench Playlist, `college-canteen` Canteen Wali Table
+- `chai-tapri` — Chai Tapri (also `chai`, `tapri`, `tea`): `chai-adda` Tapri Adda, `chai-shaam` Shaam Ki Chai
+- `hostel-raat` — Hostel Raat (also `hostel`, `hostel-night`): `hostel-maggi` 2AM Maggi Run, `hostel-wing` Wing Ki Party
+- `exam-night` — Exam Night (also `exam`, `padhai`, `revision`): `exam-focus` Syllabus Khatam Karo, `exam-revision` Raat Bhar Revision
+- `barish` — Barish (also `baarish`, `rain`, `monsoon`): `barish-window` Khidki Pe Barish, `barish-yaadein` Bheegi Yaadein
+- `shaadi-season` — Shaadi Season (also `shaadi`, `wedding`, `baraat`, `sangeet`): `shaadi-sangeet` Sangeet Practice, `shaadi-baraat` Baraat Mode
 
 Keyboard, on the page: Space play/pause · ← → previous/next · M mute · 1–9 jump to a mode · Ctrl/⌘+K mode picker · C customize · ? all shortcuts.
 
