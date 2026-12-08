@@ -19,6 +19,8 @@ Modes, with their playlists:
 
 Keyboard, on the page: Space play/pause · ← → previous/next · M mute · 1–9 jump to a mode · Ctrl/⌘+K mode picker · C customize · ? all shortcuts.
 
+Install as an app: the download icon in the top bar (Chrome, Edge, Android), or Share → Add to Home Screen on iPhone/iPad. Installed, long-press (or right-click) the icon to open a mode directly; media keys and, where the browser allows, the lock screen control play/pause/next/previous.
+
 ## Control it from an AI assistant (MCP)
 
 Vibe Mode is a remote MCP server (Streamable HTTP, JSON responses):

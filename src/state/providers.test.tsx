@@ -385,6 +385,47 @@ describe('audit fixes — cloud save', () => {
   });
 });
 
+describe('lock screen and media keys', () => {
+  it('registers play, pause and skip with the browser, and lets go of them on unmount', async () => {
+    const handlers = new Map<string, unknown>();
+    const session = {
+      metadata: null,
+      playbackState: 'playing',
+      setActionHandler: (action: string, handler: unknown) => {
+        if (action === 'seekto') throw new TypeError('unsupported'); // one unknown action must not stop the rest
+        handlers.set(action, handler);
+      },
+    };
+    Object.defineProperty(navigator, 'mediaSession', { value: session, configurable: true });
+    try {
+      ({ unmount } = mount(
+        <LazyMotion features={domAnimation}>
+          <VibeProvider>
+            <ToastProvider>
+              <SyncProvider>
+                <PlayerProvider>
+                  <PlayerProbe />
+                </PlayerProvider>
+              </SyncProvider>
+            </ToastProvider>
+          </VibeProvider>
+        </LazyMotion>,
+      ));
+      await settle();
+      expect([...handlers.keys()].sort()).toEqual(['nexttrack', 'pause', 'play', 'previoustrack']);
+      expect(session.playbackState).toBe('none'); // nothing played yet
+      // No player loaded (no scripts in tests): pressing the keys must not throw.
+      for (const handler of handlers.values()) expect(() => (handler as () => void)()).not.toThrow();
+
+      unmount!();
+      unmount = undefined;
+      expect([...handlers.values()].every((handler) => handler === null)).toBe(true);
+    } finally {
+      Reflect.deleteProperty(navigator, 'mediaSession');
+    }
+  });
+});
+
 describe('an AI assistant driving the player', () => {
   it('a tab that allows it reports what is playing and runs queued commands', async () => {
     ({ unmount } = mount(

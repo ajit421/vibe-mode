@@ -9,7 +9,7 @@ import { PlaylistChips } from '@/components/player/PlaylistChips';
 import { useVibe } from '@/state/vibe-context';
 import { usePlayer } from '@/state/player-context';
 import { useToast } from '@/state/toast-context';
-import { useInstallPrompt } from '@/hooks/useInstallPrompt';
+import { MANUAL_INSTALL_STEPS, manualInstall, useInstallPrompt } from '@/hooks/useInstallPrompt';
 import { cn } from '@/utils/cn';
 
 interface SettingsPanelProps {
@@ -175,18 +175,26 @@ export function SettingsPanel({ open, onClose, onOpenCustomize }: SettingsPanelP
         </section>
 
         {/* Only offered when the browser can really do it — a button that does
-            nothing in Firefox or Safari would be worse than no button. */}
-        {canInstall && (
+            nothing in Firefox or desktop Safari would be worse than no button.
+            iPhone/iPad can't be prompted, so they get the steps instead. */}
+        {(canInstall || manualInstall) && (
           <section className="flex flex-col gap-2 border-t border-line/60 pt-5">
             <h3 className="vm-label text-primary">App</h3>
-            <button
-              type="button"
-              onClick={() => void install()}
-              className="inline-flex items-center gap-2 self-start rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-canvas transition-[filter] hover:brightness-110"
-            >
-              <Download className="size-3.5" />
-              Install Vibe Mode as an app
-            </button>
+            {canInstall ? (
+              <button
+                type="button"
+                onClick={() => void install()}
+                className="inline-flex items-center gap-2 self-start rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-canvas transition-[filter] hover:brightness-110"
+              >
+                <Download className="size-3.5" />
+                Install Vibe Mode as an app
+              </button>
+            ) : (
+              <p className="flex items-center gap-2 text-xs font-medium text-ink">
+                <Download className="size-3.5 text-primary" aria-hidden="true" />
+                Put Vibe Mode on your home screen: {MANUAL_INSTALL_STEPS}
+              </p>
+            )}
             <p className="text-xs text-muted">
               Opens in its own window, starts instantly, and keeps your customisations.
             </p>

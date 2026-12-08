@@ -1,9 +1,12 @@
-import { CircleHelp, Palette, Settings2, Shuffle, UserRound } from 'lucide-react';
+import { CircleHelp, Download, Palette, Settings2, Shuffle, UserRound } from 'lucide-react';
 import { useVibe } from '@/state/vibe-context';
 import { useClock } from '@/hooks/useClock';
 import { IconButton } from '@/components/ui/IconButton';
 import { Avatar } from '@/components/account/Avatar';
 import { useSync } from '@/state/sync-context';
+import { useToast } from '@/state/toast-context';
+import { MANUAL_INSTALL_STEPS, manualInstall, useInstallPrompt } from '@/hooks/useInstallPrompt';
+import { track } from '@/utils/analytics';
 
 // Built once, not per render — constructing an Intl formatter is expensive and
 // this one repaints every second.
@@ -32,6 +35,8 @@ export function TopBar({ onOpenSettings, onOpenShortcuts, onOpenCustomize, onOpe
   // Ticks once a minute: the readout has no seconds, so a 1s interval would be
   // fifty-nine wasted renders. `useClock` stops entirely on a hidden tab.
   const now = useClock(30_000);
+  const { canInstall, install } = useInstallPrompt();
+  const { push } = useToast();
 
   return (
     // Insets live on the header so the inner row keeps its responsive padding
@@ -147,6 +152,29 @@ export function TopBar({ onOpenSettings, onOpenShortcuts, onOpenCustomize, onOpe
           <IconButton label="Keyboard shortcuts" size="sm" onClick={onOpenShortcuts} className="vm-panel max-sm:hidden">
             <CircleHelp />
           </IconButton>
+          {/* Installed, the site opens from the home screen, dock or taskbar in
+              its own window. Buried in Settings, almost nobody found it. Shown
+              only where installing is possible and not yet done; on iPhone/iPad,
+              where no prompt exists, it says where Safari keeps the option.
+              Inside a mode on a phone it would squeeze the mode's name to
+              "JUDAA", so there it lives on the landing screen and in Settings. */}
+          {(canInstall || manualInstall) && (
+            <IconButton
+              label="Install Vibe Mode as an app"
+              size="sm"
+              className={hasEntered ? 'vm-panel max-sm:hidden' : 'vm-panel'}
+              onClick={() => {
+                if (canInstall) {
+                  void install();
+                } else {
+                  push(MANUAL_INSTALL_STEPS, 'INSTALL');
+                  track('install', 'steps shown');
+                }
+              }}
+            >
+              <Download />
+            </IconButton>
+          )}
           <IconButton label="Customize modes" size="sm" onClick={onOpenCustomize} className="vm-panel">
             <Palette />
           </IconButton>

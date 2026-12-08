@@ -6,9 +6,15 @@ import { track } from '@/utils/analytics';
  *
  * Two routes, newest first: `navigator.install()` (the Web Install API), and
  * Chromium's `beforeinstallprompt`, which fires once the page qualifies and
- * has to be caught and held until the visitor asks. Firefox and Safari have
- * neither — there `canInstall` stays false and no button is shown, which is
- * better than a button that does nothing. Their own browser menus still work.
+ * has to be caught and held until the visitor asks. Firefox and desktop
+ * Safari have neither — there `canInstall` stays false and no button is shown,
+ * which is better than a button that does nothing.
+ *
+ * iPhone and iPad are the exception worth a button: nothing can open an install
+ * prompt there, but "Share → Add to Home Screen" works in every browser, and
+ * most people never find it. `navigator.standalone` exists only on iOS/iPadOS
+ * WebKit (false in a tab, true once added), so `manualInstall` means "show the
+ * steps instead".
  *
  * The listener is attached when this module first loads (the Settings panel is
  * in the main bundle), so the one-shot event isn't missed while the panel is
@@ -53,6 +59,13 @@ const subscribe = (listener: () => void) => {
 };
 
 const getSnapshot = (): boolean => !isInstalled() && (hasWebInstall() || deferred !== null);
+
+/** iOS/iPadOS in a browser tab: no prompt exists, only the Share menu. Fixed for the page's life. */
+export const manualInstall =
+  typeof navigator !== 'undefined' && (navigator as { standalone?: boolean }).standalone === false;
+
+/** What to tell someone who can only install by hand. */
+export const MANUAL_INSTALL_STEPS = 'Tap Share, then “Add to Home Screen”.';
 
 export function useInstallPrompt() {
   const canInstall = useSyncExternalStore(subscribe, getSnapshot, () => false);

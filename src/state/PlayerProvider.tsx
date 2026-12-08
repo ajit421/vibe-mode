@@ -22,7 +22,7 @@ const PROGRESS_INTERVAL_MS = 400;
 const MAX_CONSECUTIVE_ERRORS = 3;
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const { playlist, playlistOverrides } = useVibe();
+  const { playlist, playlistOverrides, theme } = useVibe();
   const tabHidden = usePageHidden();
 
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -625,6 +625,54 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     playDemoRef.current = wasPlayingRef.current;
     setDemo(null);
   }, []);
+
+  /* ── Lock screen, notification shade, media keys ──────────────────────── */
+  // What the phone's lock screen and a laptop's media keys show and do, so the
+  // music can be run without opening the app. Play/pause go through togglePlay
+  // so the watchdog and the pause count behave exactly as for the button.
+  const hasMediaSession = typeof navigator !== 'undefined' && 'mediaSession' in navigator;
+  useEffect(() => {
+    if (!hasMediaSession || typeof MediaMetadata === 'undefined') return;
+    navigator.mediaSession.metadata = track
+      ? new MediaMetadata({
+          title: track.title,
+          artist: track.author || theme.name,
+          album: `Vibe Mode · ${theme.name}`,
+          artwork: [
+            {
+              src: `https://i.ytimg.com/vi/${encodeURIComponent(track.videoId)}/hqdefault.jpg`,
+              sizes: '480x360',
+              type: 'image/jpeg',
+            },
+          ],
+        })
+      : null;
+  }, [hasMediaSession, track, theme.name]);
+
+  useEffect(() => {
+    if (!hasMediaSession) return;
+    navigator.mediaSession.playbackState = isPlaying ? 'playing' : hasStarted ? 'paused' : 'none';
+  }, [hasMediaSession, isPlaying, hasStarted]);
+
+  useEffect(() => {
+    if (!hasMediaSession) return;
+    const session = navigator.mediaSession;
+    const handlers: [MediaSessionAction, () => void][] = [
+      ['play', () => !wasPlayingRef.current && togglePlay()],
+      ['pause', () => wasPlayingRef.current && togglePlay()],
+      ['nexttrack', next],
+      ['previoustrack', previous],
+    ];
+    const set = (action: MediaSessionAction, handler: (() => void) | null) => {
+      try {
+        session.setActionHandler(action, handler);
+      } catch {
+        // An action this browser doesn't know throws; the others still work.
+      }
+    };
+    for (const [action, handler] of handlers) set(action, handler);
+    return () => handlers.forEach(([action]) => set(action, null));
+  }, [hasMediaSession, togglePlay, next, previous]);
 
   const value = useMemo<PlayerContextValue>(
     () => ({

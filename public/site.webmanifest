@@ -7,6 +7,7 @@
   "display": "standalone",
   "background_color": "#0c0a09",
   "theme_color": "#0c0a09",
+  "categories": ["music", "entertainment"],
   "icons": [
     {
       "src": "/icon-192.png",
@@ -19,10 +20,42 @@
       "type": "image/png"
     },
     {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/favicon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    { "name": "Judaad House", "short_name": "House", "url": "/?mode=judaad-house" },
+    { "name": "Metro Mode", "short_name": "Metro", "url": "/?mode=metro" },
+    { "name": "Indian Train", "short_name": "Train", "url": "/?mode=indian-train" },
+    { "name": "Cab Wala", "short_name": "Cab", "url": "/?mode=cab-wala" },
+    { "name": "Office Mode", "short_name": "Office", "url": "/?mode=office" },
+    { "name": "Radio Wala", "short_name": "Radio", "url": "/?mode=radio-wala" },
+    { "name": "Gadi Wala", "short_name": "Gadi", "url": "/?mode=gadi-wala" },
+    { "name": "College Wala", "short_name": "College", "url": "/?mode=college" }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/wide.jpg",
+      "sizes": "1280x720",
+      "type": "image/jpeg",
+      "form_factor": "wide",
+      "label": "Metro Mode on a laptop"
+    },
+    {
+      "src": "/screenshots/narrow.jpg",
+      "sizes": "540x1170",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Indian Train on a phone"
     }
   ]
 }
