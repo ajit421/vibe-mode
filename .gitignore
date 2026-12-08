@@ -16,3 +16,6 @@ defaults.seed.sql
 npm-debug.log*
 .wrangler
 .dev.vars*
+
+# Full-size source pictures for public/backgrounds (too big to ship or commit).
+originals/
